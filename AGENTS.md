@@ -47,3 +47,17 @@ These rules cover all project-owned files. **Precedence:** if scoped instruction
 - Put focused component tests in `tests/specs/unit/`, Mustache corpus coverage in `tests/specs/unit/mustache/`, cross-component tests in `tests/specs/integration/`, fixtures in `tests/resources/`, and public BIF checks in `tests/specs/BifSpec.bx`.
 - Parsing or rendering changes require the affected Mustache conformance bundle plus the smallest focused regression. Use exact output assertions. Keep the vendored upstream JSON unmodified; record its version in `tests/resources/mustache-spec-manifest.json`. Public API, BIF, registration, or settings changes also require `README.md` and `tests/consumer/` updates as applicable.
 - Before handoff, run `box run-script test`. CI tests BoxLang `latest`, and `snapshot`, then verifies an isolated consumer and module settings. Set a temporary `BOXLANG_HOME` before any consumer package install. Do not publish, deploy, or change external package state unless explicitly requested.
+
+## Agent skills
+
+### Issue tracker
+
+Track issues and specs in GitHub Issues for `tonyjunkes/bx-mustache`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the five default triage labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Use a single-context layout with `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
