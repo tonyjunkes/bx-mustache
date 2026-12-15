@@ -114,6 +114,16 @@ class extends="testbox.system.BaseSpec" {
 				expect( renderer.getCacheStats().hits ).toBe( 3 );
 			} );
 
+			it( "distinguishes identical lambda source under different delimiter pairs", function(){
+				var data = { name: "Ada", wrap: ( text ) => "{{name}}|ABnameCD" };
+				for ( var i = 1; i <= 2; i++ ) {
+					expect( renderer.render( "{{##wrap}}{{/wrap}}", data ) ).toBeWithCase( "Ada|ABnameCD" );
+					expect( renderer.render( "{{=AB CD=}}AB##wrapCDAB/wrapCD", data ) ).toBeWithCase( "{{name}}|Ada" );
+					expect( renderer.render( "{{=ab CD=}}ab##wrapCDab/wrapCD", data ) ).toBeWithCase( "{{name}}|ABnameCD" );
+					expect( renderer.render( "{{=AB C=}}AB##wrapCAB/wrapC", data ) ).toBeWithCase( "{{name}}|AdaD" );
+				}
+			} );
+
 			it( "leaves a full cache intact when compilation fails", function(){
 				var renderer = mustache( cacheMaxEntries = 1 );
 				renderer.compile( "good" );

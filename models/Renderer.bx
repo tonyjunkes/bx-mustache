@@ -33,7 +33,7 @@ class {
 	}
 
 	string function render( required string template, any data = {}, struct partials = {} ) {
-		return compile( arguments.template ).render( arguments.data, arguments.partials );
+		return execute( compileRoot( arguments.template ), arguments.data, arguments.partials );
 	}
 
 	function compile( required string template ) {
@@ -237,6 +237,9 @@ class {
 	}
 
 	private string function escapeHtml( required string value ) {
+		if ( !findOneOf( "&<>""'/", arguments.value ) ) {
+			return arguments.value;
+		}
 		var text = replace( arguments.value, "&", "&amp;", "all" );
 		text = replace( text, "<", "&lt;", "all" );
 		text = replace( text, ">", "&gt;", "all" );

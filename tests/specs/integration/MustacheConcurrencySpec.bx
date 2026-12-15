@@ -25,18 +25,18 @@ class extends="testbox.system.BaseSpec" {
 					{
 						thread.hadError = false;
 						thread.completed = false;
-						thread.result   = "";
+						thread.results = [];
 
 						try {
 							for ( var j = 1; j <= attributes.iterations; j++ ) {
 								var template = "T" & attributes.threadIndex & "-" & j & ":{{name}}-{{##arr}}{{.}}{{/arr}}";
-								thread.result = attributes.mustache.render(
+								thread.results.append( attributes.mustache.render(
 									template,
 									{
 										name : "N" & attributes.threadIndex,
 										arr  : [ 1, 2, 3 ]
 									}
-								);
+								) );
 							}
 						} catch ( any e ) {
 							thread.hadError     = true;
@@ -51,14 +51,16 @@ class extends="testbox.system.BaseSpec" {
 
 				for ( var i = 1; i <= arrayLen( threadNames ); i++ ) {
 					var thisThreadName = threadNames[ i ];
-					var expected       = "T" & i & "-" & iterations & ":N" & i & "-123";
 
 					expect( structKeyExists( bxThread, thisThreadName ) ).toBeTrue();
 					expect( structKeyExists( bxThread[ thisThreadName ], "completed" ) && bxThread[ thisThreadName ].completed )
 						.toBeTrue( "Thread did not complete: #thisThreadName#" );
 					expect( bxThread[ thisThreadName ].hadError )
 						.toBeFalse( structKeyExists( bxThread[ thisThreadName ], "errorMessage" ) ? bxThread[ thisThreadName ].errorMessage : "" );
-					expect( bxThread[ thisThreadName ].result ).toBeWithCase( expected );
+					expect( bxThread[ thisThreadName ].results ).toHaveLength( iterations );
+					for ( var j = 1; j <= iterations; j++ ) {
+						expect( bxThread[ thisThreadName ].results[ j ] ).toBeWithCase( "T#i#-#j#:N#i#-123" );
+					}
 				}
 
 				var stats = renderer.getCacheStats();

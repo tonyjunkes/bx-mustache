@@ -1,3 +1,5 @@
+import java:java.util.List;
+
 class {
 	variables.hits = 0;
 	variables.misses = 0;
@@ -17,8 +19,8 @@ class {
 			return arguments.compile();
 		}
 
-		// Length prefixes keep delimiter boundaries unambiguous for arbitrary source.
-		var key = len( open ) & ":" & open & len( close ) & ":" & close & source;
+		// Keep exact string equality without copying and hashing the entire source on every hit.
+		var key = List::of( source, open, close );
 		bx:lock name=variables.lockName type="exclusive" timeout=30 {
 			var root = variables.entries.get( key );
 			if ( !isNull( root ) ) {

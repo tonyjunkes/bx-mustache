@@ -3,6 +3,50 @@ import java:java.util.concurrent.TimeUnit;
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Concurrent compilation", () => {
+			it( "clears the cache while shared and compiled renders are inside changing providers", () => {
+				var renderer = mustache( cacheMaxEntries = 2, maxExpansionDepth = 1 );
+				var source = "{{name}}|{{>part}}|{{>part}}|{{name}}";
+				var compiled = renderer.compile( source );
+				var names = [];
+				var entered = new java:java.util.concurrent.CountDownLatch( 8 );
+				var resume = new java:java.util.concurrent.CountDownLatch( 1 );
+				for ( var i = 1; i <= 8; i++ ) {
+					var name = "clear_" & createUUID();
+					names.append( name );
+					thread action="run" name=name ordinal=i entered=entered resume=resume
+						renderer=renderer source=source compiled=compiled {
+						var id = attributes.ordinal;
+						var data = { name: "N&" & id };
+						var calls = 0;
+						var partials = { part: function() {
+							if ( ++calls == 1 ) {
+								attributes.entered.countDown();
+								if ( !attributes.resume.await( 15, TimeUnit.SECONDS ) ) {
+									throw( message = "Provider did not resume" );
+								}
+							}
+							return "P" & id & "." & calls & ":{{&name}}";
+						} };
+						thread.result = id % 2
+							? attributes.compiled.render( data, partials )
+							: attributes.renderer.render( attributes.source, data, partials );
+					};
+				}
+				try {
+					expect( entered.await( 10, TimeUnit.SECONDS ) ).toBeTrue( "Providers did not overlap" );
+					renderer.clearCache();
+					expect( renderer.getCacheStats().currentEntries ).toBe( 0 );
+				} finally {
+					resume.countDown();
+					thread action="join" name=arrayToList( names ) timeout=15000;
+				}
+				for ( var i = 1; i <= names.len(); i++ ) {
+					expect( bxThread[ names[ i ] ].result ).toBeWithCase( "N&amp;#i#|P#i#.1:N&#i#|P#i#.2:N&#i#|N&amp;#i#" );
+				}
+				expect( renderer.getCacheStats().currentEntries ).toBeLTE( 2 );
+				expect( compiled.render( { name: "after" }, { part: "ok" } ) ).toBeWithCase( "after|ok|ok|after" );
+			} );
+
 			it( "compiles a shared cold source once and renders each caller's own data", () => {
 				var renderer = mustache( cacheMaxEntries = 1 );
 				var names = [];

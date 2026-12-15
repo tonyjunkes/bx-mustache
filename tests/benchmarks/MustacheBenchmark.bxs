@@ -1,111 +1,142 @@
 /**
- * Non-gating 1.0 engine probe for the BoxLang 1.20.1 baseline.
- *   box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/benchmarks/MustacheBenchmark.bxs
- *
- * Medians of five warm samples, in milliseconds per operation. Small operations
- * are batched using a monotonic clock. No timing thresholds belong in CI.
+ * Manual probe for both engines. See docs/2.0-performance.md for isolation and JVM options.
+ * Every operation must produce its exact expected text before any timings are collected.
  */
-import bxModules.bxMustache.models.Mustache;
-import bxModules.bxMustache.models.Parser as MustacheParser;
-import bxModules.bxMustache.models.TemplateCache;
-import java.lang.System as JavaSystem;
+import java:java.lang.System as JavaSystem;
+import java:java.lang.management.ManagementFactory;
 
-function measure( required function operation, numeric iterations = 1, numeric runs = 5 ) {
-	var samples = [];
-	for ( var warm = 1; warm <= 2; warm++ ) {
-		for ( var i = 1; i <= arguments.iterations; i++ ) { arguments.operation(); }
+function measure( required struct job, required any memory ) {
+	var times = [];
+	var allocations = [];
+	for ( var batch = 1; batch <= 7; batch++ ) {
+		var before = memory.getCurrentThreadAllocatedBytes();
+		var start = JavaSystem::nanoTime();
+		for ( var i = 1; i <= job.count; i++ ) {
+			job.operation();
+		}
+		var elapsed = JavaSystem::nanoTime() - start;
+		var bytes = memory.getCurrentThreadAllocatedBytes() - before;
+		if ( batch > 2 ) {
+			times.append( elapsed / 1000000 / job.count );
+			allocations.append( bytes / job.count );
+		}
 	}
-	for ( var sample = 1; sample <= arguments.runs; sample++ ) {
-		var started = JavaSystem::nanoTime();
-		for ( var i = 1; i <= arguments.iterations; i++ ) { arguments.operation(); }
-		arrayAppend( samples, ( JavaSystem::nanoTime() - started ) / 1000000 / arguments.iterations );
-	}
-	return arrayMedian( samples );
+	var ms = arrayMedian( times );
+	println( job.label & " count=" & job.count & " ms/op=" & round( ms * 1000000 ) / 1000000 &
+		" renders/s=" & ( job.mode == "compile" ? "-" : round( 1000000 * job.renders / ms ) / 1000 ) &
+		" bytes/op=" & ( job.renders > 1 ? "-" : round( arrayMedian( allocations ) ) ) );
 }
 
-function main() {
-	var renderer = new Mustache();
-	var parser = new MustacheParser();
-	for ( var ending in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
-		var largeTemplate = repeatString( "  {{! comment }}" & ending, 8000 );
-		var kind = len( ending ) == 1 ? "lf" : "crlf";
-		println( "tokenize-8000-" & kind & "-lines-ms=" & measure( () => renderer.tokenize( largeTemplate ) ) );
-	}
-	var longText = repeatString( "x", 100000 ) & "{{name}}";
-	println( "tokenize-100kb-one-tag-ms=" & measure( () => renderer.tokenize( longText ), 20 ) );
-	var variableTemplate = repeatString( "{{user.name}} ", 1000 );
-	var variableTokens = renderer.tokenize( variableTemplate );
-	println( "parse-pretokenized-1000-variables-ms=" & measure( () => renderer.parse( variableTokens, variableTemplate ), 10 ) );
-	println( "render-cached-1000-variables-ms=" & measure( () => renderer.render( variableTemplate, { user: { name: "Ada" } } ), 5 ) );
-	var rowView = { rows: [] };
-	for ( var i = 1; i <= 1000; i++ ) { arrayAppend( rowView.rows, { name: "Ada", value: i } ); }
-	var rowTemplate = "{{##rows}}{{name}}:{{value}};{{/rows}}";
-	println( "render-cached-1000-section-rows-ms=" & measure( () => renderer.render( rowTemplate, rowView ), 5 ) );
-
-	var nestedTemplate = "{{##outer}}{{##inner}}{{name}}:{{.}};{{/inner}}{{/outer}}";
-	var nestedView = { outer: [ { inner: [ 1, 2, 3 ], name: "A" } ] };
-	println( "render-cached-small-ms=" & measure( () => renderer.render( nestedTemplate, nestedView ), 100 ) );
-	renderer.configureCache( enabled = false );
-	println( "render-uncached-small-ms=" & measure( () => renderer.render( nestedTemplate, nestedView ), 100 ) );
-	renderer.configureCache( enabled = true, maxEntries = 32 );
-
-	var partialView = { items: [] };
-	for ( var i = 1; i <= 50; i++ ) { arrayAppend( partialView.items, { name: "Ada" } ); }
-	var partialSource = "{{##items}}" & char( 10 ) & "  {{>p}}" & char( 10 ) & "{{/items}}";
-	var partials = { p: repeatString( "hello {{name}}" & char( 10 ), 100 ) };
-	println( "render-cached-indented-partial-50x100-ms=" & measure( () => renderer.render( partialSource, partialView, partials ) ) );
-	println( "render-indented-partial-output-chars=" & len( renderer.render( partialSource, partialView, partials ) ) );
-
-	var cache = new TemplateCache();
-	var cacheSource = repeatString( "x", 1000000 );
-	var parseFn = ( t, o, c ) => [];
-	println( "cache-hit-1mb-ms=" & measure( () => cache.getOrSet( cacheSource, "{{", "}}", parseFn ), 100 ) );
-	var churnSources = [];
-	for ( var i = 1; i <= 64; i++ ) { arrayAppend( churnSources, "template-" & i ); }
-	cache.configure( maxEntries = 32 );
-	println( "cache-churn-64-templates-ms=" & measure( function(){
-		for ( var source in churnSources ) { cache.getOrSet( source, "{{", "}}", parseFn ); }
-	}, 10 ) );
-
-	var deepSource = repeatString( "{{##a}}", 128 ) & repeatString( "x", 100000 ) & repeatString( "{{/a}}", 128 );
-	var deepTokens = renderer.tokenize( deepSource );
-	println( "compile-pretokenized-depth-128-ms=" & measure( () => parser.compile( deepTokens, deepSource ), 10 ) );
-	var node = parser.compile( deepTokens, deepSource )[ 1 ];
-	var retainedRawCharacters = 0;
-	for ( var depth = 1; depth <= 128; depth++ ) {
-		retainedRawCharacters += len( node.rawText ?: "" );
-		node = node.children[ 1 ];
-	}
-	println( "compiled-depth-128-source-chars=" & len( deepSource ) & "; copied-raw-body-chars=" & retainedRawCharacters );
-
-	var threadNames = [];
-	var concurrentStarted = JavaSystem::nanoTime();
+function concurrent( renderer, example ) {
+	var names = [];
 	for ( var i = 1; i <= 8; i++ ) {
-		var threadName = "mustacheBenchmark_" & i & "_" & createUUID();
-		arrayAppend( threadNames, threadName );
-		thread action="run" name=threadName renderer=renderer template=nestedTemplate view=nestedView {
-			thread.completed = false;
-			thread.failure = "";
-			try {
-				for ( var j = 1; j <= 100; j++ ) {
-					if ( compare( attributes.renderer.render( attributes.template, attributes.view ), "A:1;A:2;A:3;" ) != 0 ) {
-						throw( message = "Concurrent render output mismatch" );
-					}
+		var name = "benchmark_" & createUUID();
+		names.append( name );
+		thread action="run" name=name renderer=renderer example=example {
+			thread.completed = 0;
+			for ( var j = 1; j <= 100; j++ ) {
+				var result = attributes.renderer.render( attributes.example.source, attributes.example.data );
+				if ( compare( result, attributes.example.expected ) != 0 ) {
+					throw( message = "Concurrent output mismatch" );
 				}
-				thread.completed = true;
-			} catch ( any e ) {
-				thread.failure = e.message;
+				thread.completed++;
 			}
 		};
 	}
-	thread action="join" name=arrayToList( threadNames ) timeout=30000;
-	var elapsed = ( JavaSystem::nanoTime() - concurrentStarted ) / 1000000;
-	for ( var threadName in threadNames ) {
-		if ( !bxThread[ threadName ].completed ) {
-			throw( message = "Benchmark thread incomplete: " & threadName & " " & bxThread[ threadName ].failure );
+	thread action="join" name=arrayToList( names ) timeout=30000;
+	for ( var name in names ) {
+		if ( bxThread[ name ].completed != 100 ) {
+			throw( message = "Incomplete concurrent batch: " & name );
 		}
 	}
-	println( "concurrent-cache-access-8x100-ms=" & elapsed );
+}
+
+function main() {
+	var renderer = mustache();
+	var cold = mustache( cacheEnabled = false );
+	var hasCompile = getFunctionList().keyExists( "mustacheCompile" );
+	var memory = ManagementFactory::getThreadMXBean();
+	println( "BoxLang " & server.boxlang.version & " Java " & server.java.version & " " & getMetadata( renderer ).path );
+	if ( memory.getCurrentThreadAllocatedBytes() < 0 ) {
+		throw( message = "Enable thread allocation tracking on HotSpot before running this probe." );
+	}
+	var lf = char( 10 );
+	var literal = repeatString( "x", 100000 );
+	var rows = [];
+	var rowText = stringBuilderNew();
+	for ( var i = 1; i <= 1000; i++ ) {
+		rows.append( { name: "Ada", value: i } );
+		rowText.append( "Ada:#i#;" );
+	}
+	var small = {
+		label: "small", count: 200, source: "{{##outer}}{{##inner}}{{name}}:{{.}};{{/inner}}{{/outer}}",
+		data: { outer: [ { name: "A", inner: [ 1, 2, 3 ] } ] }, expected: "A:1;A:2;A:3;"
+	};
+	var examples = [
+		small,
+		{ label: "text", count: 50, source: literal & "{{name}}", data: { name: "Ada" }, expected: literal & "Ada" },
+		{ label: "dense", count: 3, source: repeatString( "{{user.name}} ", 1000 ),
+			data: { user: { name: "Ada" } }, expected: repeatString( "Ada ", 1000 ) },
+		{ label: "rows", count: 3, source: "{{##rows}}{{name}}:{{value}};{{/rows}}",
+			data: { rows: rows }, expected: rowText.toString() },
+		{ label: "partials", count: 1, source: "{{##items}}" & lf & "  {{>p}}" & lf & "{{/items}}",
+			data: { items: rows.slice( 1, 50 ) }, partials: { p: repeatString( "hello {{name}}" & lf, 100 ) },
+			expected: repeatString( "  hello Ada" & lf, 5000 ) },
+		{ label: "inheritance", count: 200, source: "{{<layout}}{{$body}}Hello {{name}}{{/body}}{{/layout}}",
+			data: { name: "Ada" }, partials: { layout: "<p>{{$body}}default{{/body}}</p>" }, expected: "<p>Hello Ada</p>" },
+		{ label: "lf", count: 1, warmCount: 200, source: repeatString( "  {{! comment }}" & lf, 8000 ), data: {}, expected: "" },
+		{ label: "crlf", count: 1, warmCount: 200, source: repeatString( "  {{! comment }}" & char( 13 ) & lf, 8000 ), data: {}, expected: "" }
+	];
+	var jobs = [];
+	for ( var example in examples ) {
+		var modes = [ "uncached", "warm" ];
+		if ( hasCompile ) {
+			modes.append( "compile" );
+			modes.append( "direct" );
+		}
+		for ( var mode in modes ) {
+			var job = prepare( example, mode, renderer, cold );
+			var output = job.operation();
+			if ( mode == "compile" ) {
+				output = output.render( example.data, example.partials ?: {} );
+			}
+			if ( compare( output, example.expected ) != 0 ) {
+				throw( message = "Output mismatch for " & job.label & " (" & len( output ) & " chars)" );
+			}
+			jobs.append( job );
+		}
+	}
+	concurrent( renderer, small );
+	jobs.append( { mode: "warm", label: "concurrent", count: 1, renders: 800, operation: () => concurrent( renderer, small ) } );
+	println( "Verified #jobs.len()# workloads" );
+	for ( var job in jobs ) {
+		measure( job, memory );
+	}
+}
+
+function prepare( example, mode, renderer, cold ) {
+	var source = example.source;
+	var data = example.data;
+	var partials = example.partials ?: {};
+	var job = { mode: mode, label: example.label & "-" & mode, count: example.count, renders: 1 };
+	if ( mode == "direct" || mode == "warm" ) {
+		job.count = example.warmCount ?: example.count;
+	}
+	switch ( mode ) {
+		case "compile":
+			job.operation = () => cold.compile( source );
+			break;
+		case "direct":
+			var compiled = renderer.compile( source );
+			job.operation = () => compiled.render( data, partials );
+			break;
+		case "uncached":
+			job.operation = () => cold.render( source, data, partials );
+			break;
+		case "warm":
+			job.operation = () => renderer.render( source, data, partials );
+	}
+	return job;
 }
 
 main();

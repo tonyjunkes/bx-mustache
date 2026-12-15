@@ -1,41 +1,39 @@
 class {
 	any function lookup( required string name, required array contexts ) {
+		var index = contexts.len();
+		var value = contexts[ index ];
 		if ( name == "." ) {
-			return contexts[ contexts.len() ];
+			return value;
 		}
-		var parts = listToArray( name, "." );
-		for ( var i = contexts.len(); i >= 1; i-- ) {
-			var result = member( contexts[ i ], parts[ 1 ] );
-			if ( isNull( result ) ) {
-				continue;
-			}
-			for ( var j = 2; j <= parts.len(); j++ ) {
-				result = member( result.value, parts[ j ] );
-				if ( isNull( result ) ) {
+
+		for ( var key in listToArray( name, "." ) ) {
+			while ( true ) {
+				// Native classes also satisfy isStruct(). Keep methods behind the accessor checks.
+				if ( isInstanceOf( value, "ortus.boxlang.runtime.runnables.IClassRunnable" ) ) {
+					var field = objectMember( value, key );
+					if ( !isNull( field ) ) {
+						value = field.value;
+						break;
+					}
+				} else if ( isStruct( value ) && structKeyExists( value, key ) ) {
+					value = value[ key ];
+					break;
+				} else if ( isArray( value ) && reFind( "^[1-9][0-9]*$", key ) && key <= arrayLen( value ) ) {
+					value = value[ key ];
+					break;
+				}
+				if ( index <= 1 ) {
 					return null;
 				}
+				value = contexts[ --index ];
 			}
-			return result.value;
+			// A match (even null) ends the parent search for the rest of this path.
+			index = 1;
+			if ( isNull( value ) ) {
+				return null;
+			}
 		}
-		return null;
-	}
-
-	// A present null shadows the same name in outer contexts. Only a miss returns null.
-	private any function member( any data, required string key ) {
-		if ( isNull( arguments.data ) ) {
-			return null;
-		}
-		// Native BoxLang classes also satisfy isStruct().
-		if ( isInstanceOf( data, "ortus.boxlang.runtime.runnables.IClassRunnable" ) ) {
-			return objectMember( data, key );
-		}
-		if ( isArray( data ) && reFind( "^[1-9][0-9]*$", key ) && key <= arrayLen( data ) ) {
-			return { value: data[ key ] };
-		}
-		if ( isStruct( data ) && structKeyExists( data, key ) ) {
-			return { value: data[ key ] };
-		}
-		return null;
+		return value;
 	}
 
 	private any function objectMember( required any data, required string key ) {

@@ -38,6 +38,12 @@ class extends="testbox.system.BaseSpec" {
 				expect( second ).toBeWithCase( "before[C:z]/otherafter" );
 			} );
 
+			it( "recognizes each escapable character on its own in repeated interpolation", function(){
+				var template = mustacheCompile( "{{##items}}[{{.}}]{{/items}}" );
+				expect( template.render( { items: [ "plain", "a&", "<", ">", '"', "'", "/", "again" ] } ) )
+					.toBeWithCase( "[plain][a&amp;][&lt;][&gt;][&quot;][&##x27;][&##x2f;][again]" );
+			} );
+
 			it( "escapes variables and preserves unescaped output", function(){
 				var output = variables.renderer.render(
 					"{{html}}|{{{html}}}|{{& html}}",
