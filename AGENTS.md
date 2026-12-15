@@ -1,6 +1,6 @@
 <!-- FOR AI AGENTS - Human readability is a side effect, not a goal -->
 <!-- Managed by agent: keep this file aligned with the current repository -->
-<!-- Last updated: 2026-12-14 | Last content verification: 2026-12-14 -->
+<!-- Last updated: 2026-12-15 | Last content verification: 2026-12-15 -->
 
 # AGENTS.md
 
@@ -24,7 +24,7 @@ These rules cover all project-owned files. **Precedence:** if scoped instruction
 | Install development dependencies | `box install` | TestBox 7.2.2+23 is development-only. |
 | Run required validation | `box run-script test` | CommandBox runs the BoxLang CLI with `tests/boxlang.json` and isolated `tests/.boxlang`. For offline runs set `BOXLANG_JAR_PATH` to the installed BoxLang JAR. |
 | Run conformance | `box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx --directory=tests.specs.conformance` | Verify 136 core and 58 optional cases across nine bundles. |
-| Check the installed module | Follow `CONTRIBUTING.md` in a fresh consumer directory. | Set a temporary `BOXLANG_HOME` before every install. Run Smoke, Readme and all three settings checks. |
+| Check the installed module | `bash tests/consumer/check.sh` | Creates a fresh directory and sets a temporary `BOXLANG_HOME` before installing. Runs Smoke, Readme and all three settings checks. |
 | Compare performance | Follow `docs/2.0-performance.md` for isolated 1.0 and 2.0 runs. | Manual and non-gating. Never add timing assertions to CI. |
 
 ## Architecture
