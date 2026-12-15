@@ -75,16 +75,19 @@ class {
 				renderSection( node, state );
 			} else if ( node.kind == "block" ) {
 				renderBlock( node, state );
-			} else if ( ( node.kind == "partial" || node.kind == "parent" ) && left( node.name, 1 ) != "*" ) {
+			} else if ( node.kind == "partial" || node.kind == "parent" ) {
 				renderPartial( node, state );
-			} else {
-				throw( type = "Mustache.UnsupportedTagException", message = "Rendering #node.kind# tags is not implemented yet." );
 			}
 		}
 	}
 
 	private void function renderPartial( required struct node, required struct state ) {
-		if ( !structKeyExists( state.partials, node.name ) ) {
+		var name = node.name;
+		if ( node.keyExists( "selector" ) ) {
+			var value = variables.resolver.lookup( node.selector, state.contexts );
+			name = isCustomFunction( value ) ? renderLambda( node, value, state ) : scalarText( value );
+		}
+		if ( !len( name ) || !structKeyExists( state.partials, name ) ) {
 			return;
 		}
 		enterExpansion( state );
@@ -96,9 +99,9 @@ class {
 				structAppend( state.overrides, node.overrides );
 				structAppend( state.overrides, inherited, true );
 			}
-			var partial = state.partials[ node.name ];
+			var partial = state.partials[ name ];
 			var source = isCustomFunction( partial ) ? partial() : partial;
-			var root = compilePartial( node.name, source, node.indent );
+			var root = compilePartial( name, source, node.indent );
 			renderNodes( root.children, state );
 		} finally {
 			state.overrides = inherited;
@@ -162,7 +165,7 @@ class {
 		state.depth++;
 	}
 
-	private void function renderLambda( required struct node, required function callback, required struct state ) {
+	private function renderLambda( required struct node, required function callback, required struct state ) {
 		var output = state.output;
 		enterExpansion( state );
 		try {
@@ -173,11 +176,14 @@ class {
 			} else {
 				root = compileRoot( scalarText( callback() ) );
 			}
-			// Only escaped interpolation needs to capture the rendered result first.
-			if ( node.kind == "variable" ) {
+			// Selectors need the rendered key before the selected expansion starts.
+			if ( node.kind == "variable" || node.keyExists( "selector" ) ) {
 				state.output = stringBuilderNew();
 			}
 			renderNodes( root.children, state );
+			if ( node.keyExists( "selector" ) ) {
+				return state.output.toString();
+			}
 			if ( node.kind == "variable" ) {
 				output.append( escapeHtml( state.output.toString() ) );
 			}

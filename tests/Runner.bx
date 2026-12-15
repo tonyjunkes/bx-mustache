@@ -7,7 +7,7 @@ class {
 		);
 		println( suite.run() );
 		var results = suite.getResult();
-		// Account for the whole corpus even while individual categories are failing.
+		// Verify discovery and exact counts across all nine upstream categories.
 		if ( directory == "tests.specs" || directory == "tests.specs.conformance" ) {
 			verifyConformance( results.getBundleStats() );
 		}

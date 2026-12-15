@@ -11,10 +11,10 @@ class {
 		var nodes = variables.scanner.scan( source, openDelimiter, closeDelimiter, indentLength );
 		for ( var i = 1; i <= nodes.len(); i++ ) {
 			var node = nodes[ i ];
-			if ( node.kind != "text" ) {
-				validateName( node );
-			}
 			var parent = stack[ stack.len() ];
+			if ( node.kind != "text" ) {
+				prepareName( node, node.kind == "close" && parent.keyExists( "selector" ) );
+			}
 			if ( node.kind == "close" ) {
 				if ( stack.len() == 1 || compare( parent.name, node.name ) != 0 ) {
 					var message = "Unexpected close '#node.name#' at #location( node )#";
@@ -114,20 +114,26 @@ class {
 		return indent ?: "";
 	}
 
-	private void function validateName( required struct node ) {
+	private void function prepareName( required struct node, required boolean closesDynamicParent ) {
 		var name = node.name;
 		if ( !len( name ) ) {
 			throw( type = "Mustache.SyntaxException", message = "Missing tag name at #location( node )#" );
 		}
 		// Literal partial, parent and block names are keys, not dotted data paths.
 		var isPath = listFind( "variable,raw,section,inverted", node.kind );
-		if ( listFind( "partial,parent,close", node.kind ) && left( name, 1 ) == "*" ) {
+		var dynamic = ( closesDynamicParent || node.kind == "partial" || node.kind == "parent" ) && left( name, 1 ) == "*";
+		if ( dynamic ) {
 			name = trim( mid( name, 2 ) );
 			isPath = true;
 		}
 		if ( !len( name ) || reFind( "(?U)\s", name ) ||
 			( isPath && name != "." && reFind( "^\.|\.\.|\.$|\(.*\)", name ) ) ) {
 			throw( type = "Mustache.SyntaxException", message = "Invalid tag name '#node.name#' at #location( node )#" );
+		}
+		if ( dynamic ) {
+			// Match parent tags including the operator, independently of its padding.
+			node.name = "*" & name;
+			node.selector = name;
 		}
 	}
 

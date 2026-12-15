@@ -1,0 +1,82 @@
+class extends="testbox.system.BaseSpec" {
+	function run() {
+		describe( "Dynamic partials and parents", () => {
+			it( "resolves only one key per occurrence and skips missing parents without rendering overrides", () => {
+				var page = mustacheCompile(
+					"{{<*view.layout}}{{$body}}unexpected{{/body}}{{/ * view.layout }}|" &
+					"{{<**choice}}{{/**choice}}|{{>*choice}}|{{##cards}}{{>*.}}{{/cards}}"
+				);
+				var partials = { page: "wrong", card: "C", "*alias": "literal", "": "empty" };
+				var data = { choice: "*alias", alias: "page", view: {}, cards: [ "card", "missing" ] };
+				expect( page.render( data, partials ) ).toBeWithCase( "||literal|C" );
+				data.choice = "alias";
+				data.view.layout = "missing";
+				expect( page.render( data, partials ) ).toBeWithCase( "|||C" );
+			} );
+
+			it( "shares configured and default depth across parents, partials and lambdas, releasing completed selectors", () => {
+				for ( var cycles in [ 1, 21 ] ) {
+					var renderer = cycles == 1 ? mustache( maxExpansionDepth = 4 ) : mustache();
+					var page = renderer.compile( "{{<*layout}}{{/*layout}}" );
+					// Each cycle holds a parent, a partial and a lambda open. The final parent adds one.
+					var lastParent = cycles + 1;
+					var parents = 0;
+					var selections = 0;
+					var data = {
+						layout: () => "page",
+						choice: function() { selections++; return "row"; },
+						again: () => "{{<*layout}}{{/*layout}}"
+					};
+					var partials = {
+						page: function() { return ++parents == lastParent ? "end" : "P{{>*choice}}"; },
+						row: "R{{{again}}}"
+					};
+					expect( page.render( data, partials ) ).toBeWithCase( repeatString( "PR", cycles ) & "end" );
+					parents = 0;
+					selections = 0;
+					lastParent++;
+					expect( () => page.render( data, partials ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+					expect( parents ).toBe( cycles + 1 );
+					expect( selections ).toBe( cycles );
+				}
+			} );
+
+			it( "calls each selector once and uses its rendered text as a literal, case-sensitive key", () => {
+				var partialCalls = 0;
+				var parentCalls = 0;
+				var data = structNew( "casesensitive" );
+				data[ "Card" ] = function() {
+					partialCalls++;
+					return structCount( arguments ) & "/{{.}}";
+				};
+				data[ "Layout" ] = function() {
+					parentCalls++;
+					return structCount( arguments ) & "&page";
+				};
+				data[ "rows" ] = [ "A", "a" ];
+				var partials = structNew( "casesensitive" );
+				partials[ "0/A" ] = "upper";
+				partials[ "0/a" ] = "lower";
+				partials[ "0&page" ] = "[{{$body}}default{{/body}}]";
+				expect( mustacheRender(
+					"{{=<% %>=}}<%##rows%><%<*Layout%><%$body%><%>*Card%><%/body%><%/*Layout%><%/rows%><%>*card%>",
+					data, partials
+				) ).toBeWithCase( "[upper][lower]" );
+				expect( partialCalls ).toBe( 2 );
+				expect( parentCalls ).toBe( 2 );
+			} );
+
+			it( "matches padded selectors under alternate delimiters and scopes indented overrides to the parent", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var page = mustacheCompile(
+						"{{=<% %>=}}#nl#  <%< * view.layout %>#nl#" &
+						"<%$body%><%> * card %><%/body%>#nl#<%/*view.layout%>#nl#<%>*view.layout%>"
+					);
+					var data = { view: { layout: "Page" }, card: "Card", name: "Ada" };
+					var partials = { Page: "  {{$body}}#nl#  default#nl#  {{/body}}#nl#", Card: "{{name}}#nl#again#nl#" };
+					expect( page.render( data, partials ) ).toBeWithCase( "    Ada#nl#    again#nl#  default#nl#" );
+				}
+			} );
+		} );
+	}
+}

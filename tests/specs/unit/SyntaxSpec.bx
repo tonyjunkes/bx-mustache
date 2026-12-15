@@ -18,6 +18,16 @@ class extends="testbox.system.BaseSpec" {
 				expect( () => mustacheCompile( "{{> ./cards/item.mustache }}{{> * choice.name }}" ) ).notToThrow();
 			} );
 
+			it( "requires the same dynamic parent selector and operator on both tags", () => {
+				for ( var closing in [ "Choice", "*choice" ] ) {
+					expectSyntaxError(
+						"{{<*Choice}}{{/#closing#}}",
+						"Unexpected close '#closing#' at line 1, column 13. Expected '*Choice' opened at line 1, column 1"
+					);
+				}
+				expectSyntaxError( "{{< * }}", "Invalid tag name '*' at line 1, column 1" );
+			} );
+
 			it( "rejects malformed dotted names, embedded whitespace and explicit calls at the tag location", () => {
 				for ( var name in [ "user..name", ".user", "user.", "full name", "user#char( 9 )#name", "user.greet()" ] ) {
 					expectSyntaxError( "a#char( 10 )#  {{ #name# }}", "Invalid tag name '#name#' at line 2, column 3" );

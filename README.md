@@ -1,6 +1,6 @@
 # bx-mustache
 
-Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports plain text, interpolation, sections, inverted sections, partials, comments, delimiter changes, inheritance and lambdas. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
+Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3), including dynamic names, inheritance and lambdas. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
 
 ## Installation
 
@@ -104,6 +104,20 @@ Block names are case-sensitive. Only direct blocks in the parent tag supply over
 
 Parents follow the same provider, delimiter and indentation rules as partials. An override keeps the delimiters in effect where it was defined. Multiline overrides lose their common leading whitespace and take the indentation of the block they replace.
 
+## Dynamic names
+
+Use `{{>*choice}}` to select a partial from data or `{{<*layout}}...{{/*layout}}` to select a parent. Match the selector and its case in the closing tag. Padding around `*` is optional.
+
+```boxlang
+dynamicPage = mustacheCompile( "{{< * layout }}{{$body}}{{>*choice}}{{/body}}{{/*layout}}" );
+writeOutput( dynamicPage.render(
+    { layout: () => "main", choice: () => "card", name: "Ada" },
+    { main: "<main>{{$body}}{{/body}}</main>", card: "{{name}}" }
+) ); // <main>Ada</main>
+```
+
+Each occurrence resolves the selector against the current context stack, including dotted names and `.`. A selector lambda runs once with no arguments. Its result renders with the default delimiters. The resulting text is a literal key in `partials`, without HTML escaping or another dereference. Missing selectors and missing templates produce empty text.
+
 ## Lambdas
 
 Supply a BoxLang function as data to generate Mustache source. Each occurrence calls the function again, even in a cached template. The result renders against the current context stack.
@@ -187,10 +201,6 @@ In quoted BoxLang source, double a literal section hash. For example, `mustacheC
 - Create renderers through `mustache()`. Collaborator injection and runtime cache reconfiguration have been removed.
 - Close sections with `{{/items}}`. The old `{{/#items}}` shorthand is invalid.
 - Remove the extra context and render callback parameters from lambdas. Return template source for Mustache to render.
-
-## Remaining 2.0 work
-
-The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Dynamic names are still in progress. Rendering a dynamic partial or parent raises `Mustache.UnsupportedTagException`. The full suite remains red while this feature is outstanding.
 
 ## Contributing
 

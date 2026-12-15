@@ -29,6 +29,12 @@ class {
 		check( mustacheRender( "{{>layout}}", {}, layouts ), "<main>Welcome</main>" );
 		check( page.render(), "" );
 
+		var dynamicPage = mustacheCompile( "{{< * layout }}{{$body}}{{>*choice}}{{/body}}{{/*layout}}" );
+		check( dynamicPage.render(
+			{ layout: () => "main", choice: () => "card", name: "Ada" },
+			{ main: "<main>{{$body}}{{/body}}</main>", card: "{{name}}" }
+		), "<main>Ada</main>" );
+
 		var message = mustacheCompile( "{{greeting}} {{##wrap}}{{name}}{{/wrap}}" );
 		check( message.render( {
 			name: "Ada",
