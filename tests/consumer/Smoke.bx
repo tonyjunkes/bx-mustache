@@ -23,6 +23,12 @@ class {
 		check( card.render( { user: "Ada" }, { label: "{{user}}" } ), "Hello Ada!" );
 		check( card.render( { user: "Grace" }, { label: () => "<b>{{user}}</b>" } ), "Hello <b>Grace</b>!" );
 
+		var page = mustacheCompile( "{{<layout}}{{$body}}Hello {{name}}{{/body}}{{/layout}}" );
+		var layouts = { layout: "<main>{{$body}}Welcome{{/body}}</main>" };
+		check( page.render( { name: "Ada" }, layouts ), "<main>Hello Ada</main>" );
+		check( mustacheRender( "{{>layout}}", {}, layouts ), "<main>Welcome</main>" );
+		check( page.render(), "" );
+
 		var message = mustacheCompile( "{{greeting}} {{##wrap}}{{name}}{{/wrap}}" );
 		check( message.render( {
 			name: "Ada",

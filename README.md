@@ -1,6 +1,6 @@
 # bx-mustache
 
-Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports plain text, interpolation, sections, inverted sections, partials, comments, delimiter changes and lambdas. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
+Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports plain text, interpolation, sections, inverted sections, partials, comments, delimiter changes, inheritance and lambdas. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
 
 ## Installation
 
@@ -87,7 +87,22 @@ writeOutput( card.render( { user: "Grace" }, { label: () => "<b>{{user}}</b>" } 
 
 Each partial starts with the default `{{` and `}}` delimiters and uses the surrounding context stack. A standalone partial tag indents each source line with the tag's leading spaces and tabs. Newlines inside interpolated values keep their original whitespace. Invalid partial syntax raises `Mustache.SyntaxException` at render time with the partial name and its original line and column.
 
-Partials can include themselves to render finite trees. The root starts at depth zero. Each active partial or lambda consumes one level until it returns. Siblings and section iterations reuse those levels. Exceeding `maxExpansionDepth` raises `Mustache.ExpansionDepthException` before the next provider or lambda runs.
+Partials and parents can include themselves to render finite trees. The root starts at depth zero. Each active partial, parent or lambda consumes one level until it returns. Siblings and section iterations reuse those levels. Exceeding `maxExpansionDepth` raises `Mustache.ExpansionDepthException` before the next provider or lambda runs.
+
+## Inheritance
+
+Use `{{<layout}}...{{/layout}}` to include a parent from the same `partials` struct. Each `{{$body}}...{{/body}}` block supplies default content in the layout or overrides that content in the caller.
+
+```boxlang
+page = mustacheCompile( "{{<layout}}{{$body}}Hello {{name}}{{/body}}{{/layout}}" );
+layouts = { layout: "<main>{{$body}}Welcome{{/body}}</main>" };
+writeOutput( page.render( { name: "Ada" }, layouts ) ); // <main>Hello Ada</main>
+writeOutput( mustacheRender( "{{>layout}}", {}, layouts ) ); // <main>Welcome</main>
+```
+
+Block names are case-sensitive. Only direct blocks in the parent tag supply overrides. The outermost caller wins across multiple layouts, and each block renders in the context where the layout uses it. A missing parent produces empty text.
+
+Parents follow the same provider, delimiter and indentation rules as partials. An override keeps the delimiters in effect where it was defined. Multiline overrides lose their common leading whitespace and take the indentation of the block they replace.
 
 ## Lambdas
 
@@ -133,7 +148,7 @@ Each call to `mustache()` starts with the defaults below, regardless of module o
 | --- | --- | --- |
 | `cacheEnabled` | `true` | Boolean. Set to `false` to bypass automatic caching. Explicit compiled templates remain reusable. |
 | `cacheMaxEntries` | `200` | Positive integer. The renderer evicts the least recently used entry when a new compilation would exceed this limit. |
-| `maxExpansionDepth` | `64` | Positive integer. Maximum number of simultaneously active partial and lambda expansions per render. |
+| `maxExpansionDepth` | `64` | Positive integer. Maximum number of simultaneously active partial, parent and lambda expansions per render. |
 
 Rendering and compiling share the same cache within a renderer. Keys include the exact source and both starting delimiters, preserving case and line endings. Concurrent requests for the same uncached source share one successful compilation. The cache stores only compiled syntax. Data, partials and output belong to each render.
 
@@ -175,7 +190,7 @@ In quoted BoxLang source, double a literal section hash. For example, `mustacheC
 
 ## Remaining 2.0 work
 
-The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Dynamic names and inheritance are still in progress. Rendering a recognized but unimplemented tag raises `Mustache.UnsupportedTagException`. The full suite remains red while these features are outstanding.
+The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Dynamic names are still in progress. Rendering a dynamic partial or parent raises `Mustache.UnsupportedTagException`. The full suite remains red while this feature is outstanding.
 
 ## Contributing
 

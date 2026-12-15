@@ -32,8 +32,14 @@ class {
 			if ( tag.kind != "variable" && tag.kind != "raw" && lineStart >= cursor ) {
 				var prefix = mid( source, lineStart, start - lineStart );
 				if ( !reFind( "[^ \t]", prefix ) ) {
+					if ( tag.kind == "parent" || tag.kind == "block" ) {
+						tag.lineIndent = prefix;
+					}
 					resume = standaloneEnd( source, tag.after );
 				}
+			}
+			if ( tag.kind == "close" ) {
+				tag.lineEnd = resume ? resume : standaloneEnd( source, tag.after );
 			}
 			var textEnd = resume ? lineStart : start;
 			if ( textEnd > cursor ) {
@@ -48,6 +54,13 @@ class {
 				nodes.append( tag );
 			}
 			cursor = resume ? resume : tag.after;
+			// An override can start immediately after its parent tag. Its opening
+			// line still ends before the first line of block content.
+			if ( tag.kind == "block" ) {
+				var bodyStart = resume ? resume : standaloneEnd( source, tag.after );
+				tag.bodyStart = bodyStart ? bodyStart : tag.after;
+				cursor = tag.bodyStart;
+			}
 		}
 		return nodes;
 	}

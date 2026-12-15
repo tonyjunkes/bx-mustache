@@ -1,6 +1,73 @@
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Inheritance rendering regressions", () => {
+			it( "uses the default content's indentation inside an indented standalone block", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var layout = "  {{$body}}#nl#    default#nl#  {{/body}}#nl#Z";
+					expect( mustacheRender( "{{<layout}}{{$body}}new{{/body}}{{/layout}}", {}, { layout: layout } ) )
+						.toBeWithCase( "    new#nl#Z" );
+				}
+			} );
+
+			it( "allows 64 active parents by default and rejects the next before resolving it", () => {
+				var page = mustacheCompile( "{{<page}}{{/page}}" );
+				var calls = 0;
+				var limit = 64;
+				var partials = { page: function() {
+					return ++calls < limit ? "x{{<page}}{{/page}}" : "x";
+				} };
+				expect( page.render( {}, partials ) ).toBeWithCase( repeatString( "x", 64 ) );
+				calls = 0;
+				limit = 65;
+				expect( () => page.render( {}, partials ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+				expect( calls ).toBe( 64 );
+			} );
+
+			it( "revisits the same parent with a terminating override at the shared expansion limit", () => {
+				var template = mustache( maxExpansionDepth = 4 ).compile( "{{<page}}{{/page}}" );
+				var partials = {
+					page: "P{{$next}}{{>link}}{{/next}}",
+					link: "{{{again}}}"
+				};
+				var data = { again: () => "{{<page}}{{$next}}done{{/next}}{{/page}}" };
+				expect( template.render( data, partials ) ).toBeWithCase( "PPdone" );
+				data.again = () => "{{<page}}{{$next}}{{>finish}}{{/next}}{{/page}}";
+				partials.finish = () => { throw( type = "App.UnexpectedCall", message = "Reached fifth expansion" ); };
+				expect( () => template.render( data, partials ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+			} );
+
+			it( "resolves each parent from this render's partials and skips missing parents", () => {
+				var template = mustacheCompile( "[{{<Layout}}{{$x}}X{{/x}}{{/Layout}}]{{>Layout}}" );
+				var partials = structNew( "casesensitive" );
+				partials[ "layout" ] = "wrong case";
+				expect( template.render( {}, partials ) ).toBeWithCase( "[]" );
+				var calls = 0;
+				partials[ "Layout" ] = function() {
+					return ++calls & "{{$x}}D{{/x}}";
+				};
+				expect( template.render( {}, partials ) ).toBeWithCase( "[1X]2D" );
+				expect( template.render( {}, partials ) ).toBeWithCase( "[3X]4D" );
+			} );
+
+			it( "reindents source, preserves value newlines and consumes a standalone pair only once", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var page = mustacheCompile(
+						"  {{<layout}}#nl#    {{$body}}#nl#      {{value}}#nl#        next#nl#    {{/body}}#nl#  {{/layout}}#nl#Z"
+					);
+					var partials = { layout: "  {{$body}}{{/body}}#nl#end#nl#" };
+					expect( page.render( { value: "A#nl#B" }, partials ) )
+						.toBeWithCase( "    A#nl#B#nl#      next#nl#  end#nl#Z" );
+				}
+			} );
+
+			it( "lets a substituted block supply a fresh block of the same name to a nested parent", () => {
+				var page = mustache( maxExpansionDepth = 2 ).compile(
+					"{{<page}}{{$body}}{{<card}}{{$body}}{{name}}{{/body}}{{/card}}{{/body}}{{/page}}"
+				);
+				var partials = { page: "{{$body}}{{/body}}|{{$body}}{{/body}}", card: "[{{$body}}default{{/body}}]" };
+				expect( page.render( { name: "Ada" }, partials ) ).toBeWithCase( "[Ada]|[Ada]" );
+			} );
+
 			it( "renders multiline blocks with default delimiters", () => {
 				var renderer = mustache();
 				var newline = char( 10 );
