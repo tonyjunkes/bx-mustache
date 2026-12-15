@@ -5,6 +5,27 @@ class extends="testbox.system.BaseSpec" {
 				variables.renderer = mustache();
 			} );
 
+			it( "fixes cache and expansion limits at creation even for mutable numbers", () => {
+				var limit = new java:java.util.concurrent.atomic.AtomicInteger( 1 );
+				var renderer = mustache( cacheMaxEntries = limit, maxExpansionDepth = limit );
+				limit.set( 3 );
+				renderer.compile( "one" );
+				renderer.compile( "two" );
+				expect( renderer.getCacheStats().maxEntries ).toBe( 1 );
+				expect( renderer.getCacheStats().currentEntries ).toBe( 1 );
+				expect( renderer.getCacheStats().evictions ).toBe( 1 );
+				expect( () => renderer.render( "{{>a}}", {}, { a: "{{>b}}", b: "too deep" } ) )
+					.toThrow( type = "Mustache.ExpansionDepthException" );
+			} );
+
+			it( "rejects limits with fractions smaller than double precision", () => {
+				var value = 1.0000000000000001;
+				expect( () => mustache( cacheMaxEntries = value ) )
+					.toThrow( type = "Mustache.ConfigurationException", regex = "cacheMaxEntries" );
+				expect( () => mustache( maxExpansionDepth = value ) )
+					.toThrow( type = "Mustache.ConfigurationException", regex = "maxExpansionDepth" );
+			} );
+
 			it( "reports default cache stats", function(){
 				var stats = variables.renderer.getCacheStats();
 

@@ -251,7 +251,7 @@ To configure the shared renderer used by `mustacheRender()` and `mustacheCompile
 }
 ```
 
-Each call to `mustache()` starts with the defaults above, independent of module settings. Settings stay fixed for the renderer's lifetime. Invalid values raise `Mustache.ConfigurationException` with the setting name.
+Each call to `mustache()` starts with the defaults above, independent of module settings. Both limits must be whole numbers from 1 through 2,147,483,647. The renderer copies their exact values at creation. Settings stay fixed for the renderer's lifetime. Invalid values raise `Mustache.ConfigurationException` with the setting name.
 
 Rendering and compilation share a thread-safe cache per renderer. Keys include the exact source and both starting delimiters, preserving case and line endings. The cache holds compiled syntax only. Data, partials and output belong to each render.
 

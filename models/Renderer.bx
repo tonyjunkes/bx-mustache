@@ -11,17 +11,27 @@ class {
 		if ( !( arguments.cacheEnabled instanceof "java.lang.Boolean" ) ) {
 			throw( type = "Mustache.ConfigurationException", message = "cacheEnabled must be a boolean." );
 		}
-		validateLimit( "cacheMaxEntries", arguments.cacheMaxEntries );
-		validateLimit( "maxExpansionDepth", arguments.maxExpansionDepth );
-		final variables.cache = new TemplateCache( arguments.cacheEnabled, arguments.cacheMaxEntries );
-		final variables.maxExpansionDepth = arguments.maxExpansionDepth;
+		var capacity = validateLimit( "cacheMaxEntries", arguments.cacheMaxEntries );
+		final variables.maxExpansionDepth = validateLimit( "maxExpansionDepth", arguments.maxExpansionDepth );
+		final variables.cache = new TemplateCache( arguments.cacheEnabled, capacity );
 		return this;
 	}
 
-	private function validateLimit( required string name, required any value ) {
-		if ( !( value instanceof "java.lang.Number" ) || !isValid( "integer", value ) || value < 1 ) {
-			throw( type = "Mustache.ConfigurationException", message = "#name# must be a positive integer." );
+	private numeric function validateLimit( required string name, required any value ) {
+		if ( value instanceof "java.lang.Number" ) {
+			try {
+				// isValid("integer") rounds high-precision fractions through double.
+				var limit = new java:java.math.BigDecimal( value.toString() ).intValueExact();
+				if ( limit > 0 ) {
+					return limit;
+				}
+			} catch ( java.lang.ArithmeticException ignored ) {
+				// Fractional or out of range.
+			} catch ( java.lang.NumberFormatException ignored ) {
+				// Non-finite numeric values.
+			}
 		}
+		throw( type = "Mustache.ConfigurationException", message = "#name# must be a positive integer." );
 	}
 
 	function clearCache() {

@@ -29,7 +29,7 @@ class {
 			}
 			variables.misses++;
 			root = arguments.compile();
-			if ( variables.entries.size() == variables.maxEntries ) {
+			while ( variables.entries.size() >= variables.maxEntries ) {
 				variables.entries.pollFirstEntry();
 				variables.evictions++;
 			}

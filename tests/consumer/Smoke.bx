@@ -57,6 +57,10 @@ class {
 		} ), "Hello <b>Ada</b>" );
 
 		var renderer = mustache( cacheEnabled = false, cacheMaxEntries = 1, maxExpansionDepth = 2 );
+		try {
+			mustache( cacheMaxEntries = 1.0000000000000001 );
+			throw( message = "Accepted a fractional cache limit." );
+		} catch ( Mustache.ConfigurationException expected ) {}
 		check( renderer.render( template = source, data = { name: "A&B" } ), "Hello A&amp;B!" );
 		check( renderer.compile( "{{{name}}}|{{& name}}" ).render( { name: "<Ada>" } ), "<Ada>|<Ada>" );
 		check( renderer.render( "{{>a}}", {}, { a: "{{>b}}", b: "OK" } ), "OK" );
