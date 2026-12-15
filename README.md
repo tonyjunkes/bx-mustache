@@ -1,6 +1,6 @@
 # bx-mustache
 
-Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports plain text, interpolation, sections, inverted sections, comments, delimiter changes and lambdas. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
+Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports plain text, interpolation, sections, inverted sections, partials, comments, delimiter changes and lambdas. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
 
 ## Installation
 
@@ -75,6 +75,20 @@ Missing names, null, false, numeric zero, empty strings and empty arrays select 
 
 Lookup searches from the current context outward. A present null hides an outer value of the same name. Only the first part of a dotted name searches enclosing contexts. Closing the section restores the previous context.
 
+## Partials
+
+Supply named templates in the `partials` struct on each render. A tag such as `{{>label}}` looks up a literal key using the struct's case sensitivity. Missing keys produce empty text. A provider runs with no arguments each time the tag renders, even when its returned source is cached. Provider errors propagate to the caller.
+
+```boxlang
+card = mustacheCompile( "Hello {{>label}}!" );
+writeOutput( card.render( { user: "Ada" }, { label: "{{user}}" } ) );                // Hello Ada!
+writeOutput( card.render( { user: "Grace" }, { label: () => "<b>{{user}}</b>" } ) ); // Hello <b>Grace</b>!
+```
+
+Each partial starts with the default `{{` and `}}` delimiters and uses the surrounding context stack. A standalone partial tag indents each source line with the tag's leading spaces and tabs. Newlines inside interpolated values keep their original whitespace. Invalid partial syntax raises `Mustache.SyntaxException` at render time with the partial name and its original line and column.
+
+Partials can include themselves to render finite trees. The root starts at depth zero. Each active partial or lambda consumes one level until it returns. Siblings and section iterations reuse those levels. Exceeding `maxExpansionDepth` raises `Mustache.ExpansionDepthException` before the next provider or lambda runs.
+
 ## Lambdas
 
 Supply a BoxLang function as data to generate Mustache source. Each occurrence calls the function again, even in a cached template. The result renders against the current context stack.
@@ -119,7 +133,7 @@ Each call to `mustache()` starts with the defaults below, regardless of module o
 | --- | --- | --- |
 | `cacheEnabled` | `true` | Boolean. Set to `false` to bypass automatic caching. Explicit compiled templates remain reusable. |
 | `cacheMaxEntries` | `200` | Positive integer. The renderer evicts the least recently used entry when a new compilation would exceed this limit. |
-| `maxExpansionDepth` | `64` | Positive integer. Limits active nested lambda expansions. Exceeding it raises `Mustache.ExpansionDepthException` before calling the next lambda. Siblings and ordinary section iterations do not accumulate depth. |
+| `maxExpansionDepth` | `64` | Positive integer. Maximum number of simultaneously active partial and lambda expansions per render. |
 
 Rendering and compiling share the same cache within a renderer. Keys include the exact source and both starting delimiters, preserving case and line endings. Concurrent requests for the same uncached source share one successful compilation. The cache stores only compiled syntax. Data, partials and output belong to each render.
 
@@ -160,8 +174,6 @@ In quoted BoxLang source, double a literal section hash. For example, `mustacheC
 - Remove the extra context and render callback parameters from lambdas. Return template source for Mustache to render.
 
 ## Remaining 2.0 work
-
-This branch accepts the `partials` argument. Partial rendering is pending.
 
 The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Dynamic names and inheritance are still in progress. Rendering a recognized but unimplemented tag raises `Mustache.UnsupportedTagException`. The full suite remains red while these features are outstanding.
 

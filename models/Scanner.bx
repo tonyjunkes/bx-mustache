@@ -4,7 +4,9 @@ class {
 		"$": "block", "<": "parent", ">": "partial", "!": "comment"
 	};
 
-	array function scan( required string source, string openDelimiter = "{{", string closeDelimiter = "}}" ) {
+	array function scan(
+		required string source, string openDelimiter = "{{", string closeDelimiter = "}}", numeric indentLength = 0
+	) {
 		var nodes = [];
 		var cursor = 1;
 		var line = 1;
@@ -22,7 +24,8 @@ class {
 				lineStart = nextLF + 1;
 				nextLF = find( char( 10 ), source, lineStart );
 			}
-			var tag = readTag( source, start, openDelimiter, closeDelimiter, line, start - lineStart + 1 );
+			// Offsets address rendered source. Diagnostic columns exclude caller-added indentation.
+			var tag = readTag( source, start, openDelimiter, closeDelimiter, line, start - lineStart + 1 - indentLength );
 
 			// Trim only the emitted text. Tag offsets still address the original source.
 			var resume = 0;

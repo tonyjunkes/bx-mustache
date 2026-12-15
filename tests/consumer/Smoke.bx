@@ -19,6 +19,9 @@ class {
 		var roster = mustacheCompile( "{{##names}}[{{.}}]{{/names}}{{^names}}Nobody{{/names}}" );
 		check( roster.render( { names: [ "Ada", "Grace" ] } ), "[Ada][Grace]" );
 		check( roster.render( { names: [] } ), "Nobody" );
+		var card = mustacheCompile( "Hello {{>label}}!" );
+		check( card.render( { user: "Ada" }, { label: "{{user}}" } ), "Hello Ada!" );
+		check( card.render( { user: "Grace" }, { label: () => "<b>{{user}}</b>" } ), "Hello <b>Grace</b>!" );
 
 		var message = mustacheCompile( "{{greeting}} {{##wrap}}{{name}}{{/wrap}}" );
 		check( message.render( {
@@ -30,6 +33,11 @@ class {
 		var renderer = mustache( cacheEnabled = false, cacheMaxEntries = 1, maxExpansionDepth = 2 );
 		check( renderer.render( template = source, data = { name: "A&B" } ), "Hello A&amp;B!" );
 		check( renderer.compile( "{{{name}}}|{{& name}}" ).render( { name: "<Ada>" } ), "<Ada>|<Ada>" );
+		check( renderer.render( "{{>a}}", {}, { a: "{{>b}}", b: "OK" } ), "OK" );
+		try {
+			renderer.render( "{{>a}}", {}, { a: "{{>a}}" } );
+			throw( message = "Recursive partial exceeded the configured expansion depth." );
+		} catch ( Mustache.ExpansionDepthException expected ) {}
 		try {
 			mustacheCompile( "{{##items}}{{/Items}}" );
 			throw( message = "Compilation accepted mismatched names." );
