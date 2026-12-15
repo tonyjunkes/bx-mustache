@@ -26,25 +26,10 @@ Read the [2.0 design](docs/2.0-design.md), [plan](docs/2.0-plan.md), [glossary](
 
 ## Check the installed module
 
-Use a fresh directory and set a temporary `BOXLANG_HOME` **before** installing the production package. Run this Bash block from the repository root with the BoxLang CLI on your path.
+Use a fresh directory and set a temporary `BOXLANG_HOME` **before** installing the production package. Run the [same Bash script as CI](tests/consumer/check.sh) from the repository root with the BoxLang CLI on your path.
 
 ```bash
-(
-  set -e
-  checkout="$PWD"
-  consumer="$(mktemp -d)"
-  export BOXLANG_HOME="$consumer/.boxlang"
-  cp tests/consumer/*.bx tests/consumer/*.json "$consumer/"
-  cd "$consumer"
-  box install "$checkout" --production --save=false
-  boxlang --bx-config boxlang.json Smoke.bx
-  boxlang --bx-config boxlang.json Readme.bx
-  boxlang --bx-config boxlang.json Settings.bx
-  MUSTACHE_EXPECT_CACHE_ENABLED=true MUSTACHE_EXPECT_CACHE_MAX_ENTRIES=2 \
-    boxlang --bx-config cache-enabled.json Settings.bx
-  MUSTACHE_EXPECT_CACHE_ENABLED=false MUSTACHE_EXPECT_CACHE_MAX_ENTRIES=3 MUSTACHE_EXPECT_MAX_EXPANSION_DEPTH=1 \
-    boxlang --bx-config cache-disabled.json Settings.bx
-)
+bash tests/consumer/check.sh
 ```
 
 [Smoke.bx](tests/consumer/Smoke.bx) checks the loaded path under `.boxlang/modules/bx-mustache`, package contents, metadata and all three BIFs. [Readme.bx](tests/consumer/Readme.bx) runs examples from the installed README and compares their exact output. Each [settings check](tests/consumer/Settings.bx) starts a new process to verify defaults, overrides and independent configuration. Repeat the install in a fresh directory after editing the package.
