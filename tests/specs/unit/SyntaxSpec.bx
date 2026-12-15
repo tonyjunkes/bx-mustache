@@ -1,6 +1,15 @@
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Template syntax", () => {
+			it( "rejects malformed delimiter pairs at their original location after a standalone comment", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var prefix = "  {{! first#nl#second }}#nl#  ";
+					for ( var tag in [ "{{=a b c=}}", "{{=bad=}}", "{{==}}", "{{=a b}}" ] ) {
+						expectSyntaxError( prefix & tag, "Invalid delimiter declaration at line 3, column 3" );
+					}
+				}
+			} );
+
 			it( "checks names across tag kinds while allowing literal filenames and dynamic name padding", () => {
 				for ( var sigil in [ "&", "##", "^", "$", ">", "<" ] ) {
 					expectSyntaxError( "{{#sigil#full name}}", "Invalid tag name 'full name' at line 1, column 1" );

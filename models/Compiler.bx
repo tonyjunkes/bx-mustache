@@ -3,11 +3,11 @@ import bxModules.bxMustache.models.Scanner;
 class {
 	variables.scanner = new Scanner();
 
-	struct function compile( required string source ) {
+	struct function compile( required string source, string openDelimiter = "{{", string closeDelimiter = "}}" ) {
 		var root = { source: arguments.source, children: [] };
 		var stack = [ root ];
-		for ( var node in variables.scanner.scan( arguments.source ) ) {
-			if ( !listFind( "text,comment,delimiter", node.kind ) ) {
+		for ( var node in variables.scanner.scan( arguments.source, arguments.openDelimiter, arguments.closeDelimiter ) ) {
+			if ( node.kind != "text" ) {
 				validateName( node );
 			}
 			var parent = stack[ stack.len() ];
@@ -21,6 +21,8 @@ class {
 				}
 				// Raw body is source[parent.after, parent.closeStart), with one-based offsets.
 				parent.closeStart = node.start;
+				parent.closeStandalone = node.standalone;
+				parent.closeIndent = node.indent;
 				stack.pop();
 				continue;
 			}

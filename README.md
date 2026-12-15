@@ -1,6 +1,6 @@
 # bx-mustache
 
-Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It currently renders plain text and interpolation. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
+Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports plain text, interpolation, comments and delimiter changes. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
 
 ## Installation
 
@@ -101,6 +101,17 @@ writeOutput( greeting.render( { name: "Grace" } ) ); // Hi Grace
 
 `getCacheStats()` returns a snapshot with `enabled`, `maxEntries`, `currentEntries`, `hits`, `misses` and `evictions`. A failed compilation counts as a miss and leaves existing entries intact. Disabled caches count no lookups. Rendering an explicitly compiled template skips the root lookup. `clearCache()` removes entries and resets counters for this renderer only. Templates already returned remain usable after clearing or eviction.
 
+## Comments and delimiters
+
+Use `{{! ... }}` for comments, including multiline comments. A tag such as `{{=<% %>=}}` sets the opening and closing delimiters for the rest of that template or until the next change. Supply two nonempty strings separated by whitespace. You can keep the same closing delimiter.
+
+```boxlang
+writeOutput( mustacheRender( "{{! Greeting }}Hello {{=<< }}=}}<<name}}!", { name: "Ada" } ) );
+// Hello Ada!
+```
+
+When a comment or delimiter change occupies a line by itself, rendering removes its surrounding spaces and tabs and one following LF or CRLF. Inline tags leave the surrounding text and whitespace intact.
+
 ## Syntax errors
 
 Compilation checks tag closure, names and nesting before rendering. Names allow outer padding, Unicode and punctuation. Empty names, embedded whitespace, explicit calls and empty path segments such as `{{user..name}}` are invalid. A `Mustache.SyntaxException` reports one-based lines and columns for LF and CRLF input. A mismatched closing tag also identifies the expected name and opening location. Matching is case-sensitive.
@@ -118,7 +129,7 @@ In quoted BoxLang source, double a literal section hash. For example, `mustacheC
 
 This branch accepts the `partials` argument. Partial rendering and expansion limits are pending.
 
-The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Sections, comments, delimiter changes, standalone lines, dynamic names, inheritance and lambdas are still in progress. Rendering a recognized but unimplemented tag raises `Mustache.UnsupportedTagException`. The full suite remains red while these features are outstanding.
+The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Sections, dynamic names, inheritance and lambdas are still in progress. Rendering a recognized but unimplemented tag raises `Mustache.UnsupportedTagException`. The full suite remains red while these features are outstanding.
 
 ## Contributing
 
