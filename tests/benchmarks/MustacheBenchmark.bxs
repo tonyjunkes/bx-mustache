@@ -1,6 +1,6 @@
 /**
- * Non-gating performance probe for BoxLang 1.17.5+:
- *   boxlang --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/benchmarks/MustacheBenchmark.bxs
+ * Non-gating 1.0 engine probe for the BoxLang 1.20.1 baseline.
+ *   box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/benchmarks/MustacheBenchmark.bxs
  *
  * Medians of five warm samples, in milliseconds per operation. Small operations
  * are batched using a monotonic clock. No timing thresholds belong in CI.

@@ -1,7 +1,8 @@
 class {
 	function main( args = [] ) {
+		var directory = server.cli.parsed.options[ "directory" ] ?: "tests.specs";
 		var suite = new testbox.system.TestBox(
-			directory = server.cli.parsed.options[ "directory" ] ?: "tests.specs",
+			directory = directory,
 			reporter = "console"
 		);
 		println( suite.run() );
@@ -10,5 +11,46 @@ class {
 		if ( results.getTotalFail() > 0 || results.getTotalError() > 0 || results.getTotalSpecs() == 0 ) {
 			throw( type = "Mustache.TestFailure", message = "The test suite failed, errored, or discovered no tests." );
 		}
+		if ( directory == "tests.specs" || directory == "tests.specs.conformance" ) {
+			verifyConformance( results.getBundleStats() );
+		}
+	}
+
+	private function verifyConformance( required array bundles ) {
+		var manifest = jsonDeserialize( fileRead( expandPath( "/tests/resources/mustache-spec-manifest.json" ) ) );
+		var remaining = manifest.categories;
+		var core = 0;
+		var optional = 0;
+		for ( var bundle in arguments.bundles ) {
+			if ( !bundle.path.startsWith( "tests.specs.conformance." ) ) {
+				continue;
+			}
+			if ( arrayLen( bundle.suiteStats ) != 1 ) {
+				throw( type = "Mustache.TestFailure", message = "Expected one conformance category in #bundle.path#." );
+			}
+			var category = bundle.suiteStats[ 1 ].name;
+			if ( !structKeyExists( remaining, category ) ) {
+				throw( type = "Mustache.TestFailure", message = "Unexpected or duplicate conformance category: #category#" );
+			}
+			if ( bundle.totalPass != remaining[ category ] || bundle.totalSpecs != remaining[ category ] ) {
+				throw(
+					type = "Mustache.TestFailure",
+					message = "Expected #remaining[ category ]# #category# examples, passed #bundle.totalPass# of #bundle.totalSpecs#."
+				);
+			}
+			if ( arrayFind( manifest.upstream.optionalModules, category ) ) {
+				optional += bundle.totalPass;
+			} else {
+				core += bundle.totalPass;
+			}
+			structDelete( remaining, category );
+		}
+		if ( !structIsEmpty( remaining ) ) {
+			throw( type = "Mustache.TestFailure", message = "Missing conformance categories: #structKeyList( remaining )#" );
+		}
+		if ( core + optional != manifest.upstream.cases ) {
+			throw( type = "Mustache.TestFailure", message = "Expected #manifest.upstream.cases# upstream examples, passed #core + optional#." );
+		}
+		println( "Mustache #manifest.upstream.tag# passed #core# core and #optional# optional examples." );
 	}
 }

@@ -8,9 +8,7 @@ Use familiar Mustache syntax with BoxLang data, functions, partials, inheritance
 
 ## Requirements
 
-- BoxLang 1.17.x or newer
-
-> Older versions may still work, providing they support the functionality leveraged, but this project has been targeting whatever is considered `latest` when updated.
+- BoxLang 1.20.1 or newer for this development branch. The published 1.0.0 release requires BoxLang 1.17.5 or newer.
 
 ## Installation
 
@@ -130,21 +128,22 @@ The default renderer caches a compact internal AST whose section bodies refer to
 
 ## Contributing
 
-Install BoxLang and CommandBox, then install the development dependencies and run the native TestBox suite:
+Use BoxLang 1.20.1+ and CommandBox. Install the pinned TestBox 7.2.2+23 development dependency and run the suite from the repository root.
 
 ```bash
 box install
 box run-script test
 ```
 
-The test script uses the `boxlang` executable on your PATH and an isolated home under `tests/.boxlang`, so installed global modules cannot shadow the checkout. The project runner exits unsuccessfully for failures, errors, or an empty suite. CI runs BoxLang latest and snapshot, plus an isolated production install that checks BIF registration, alias sharing, and enabled/disabled module cache settings.
+CommandBox runs the BoxLang CLI with an isolated home under `tests/.boxlang`. For offline runs after installation, set `BOXLANG_JAR_PATH` to the absolute path of your installed BoxLang JAR so CommandBox skips its runtime version lookup. The runner returns a nonzero exit code for failures, errors, empty suites or incomplete conformance runs.
 
-Parsing or rendering changes should include focused regression coverage under [`tests/specs/`](tests/specs/). The nine conformance bundles consume the pinned, unmodified upstream JSON files in [`tests/resources/mustache-spec/`](tests/resources/mustache-spec/) with exact output assertions. [`MustacheConformance.bx`](tests/resources/MustacheConformance.bx) supplies the BoxLang lambda adapters; [`mustache-spec-manifest.json`](tests/resources/mustache-spec-manifest.json) records upstream provenance and verified category counts. Update these together when advancing the spec version. The test suite requires no network access after installing TestBox.
+Add focused regression tests for parsing and rendering changes. The [nine conformance bundles](tests/specs/conformance/) run 136 core and 58 optional examples from the [unmodified upstream JSON](tests/resources/mustache-spec/) with exact case and line endings. [MustacheConformance.bx](tests/resources/MustacheConformance.bx) supplies the BoxLang lambda adapters. The runner checks discovered categories and passing counts against the [pinned manifest](tests/resources/mustache-spec-manifest.json). Update the corpus, manifest and adapters together when advancing the specification.
 
-Run the non-gating performance probe with:
+Run the conformance suite separately or repeat the [1.0.0 performance baseline](docs/1.0-baseline.md). Timings are informational.
 
 ```bash
-boxlang --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/benchmarks/MustacheBenchmark.bxs
+box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx --directory=tests.specs.conformance
+box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/benchmarks/MustacheBenchmark.bxs
 ```
 
 ## Acknowledgments
