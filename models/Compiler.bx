@@ -3,12 +3,10 @@ import bxModules.bxMustache.models.Scanner;
 class {
 	variables.scanner = new Scanner();
 
-	struct function compile(
-		required string source, string openDelimiter = "{{", string closeDelimiter = "}}", numeric indentLength = 0
-	) {
-		var root = { source: arguments.source, children: [] };
+	struct function compile( required struct input ) {
+		var root = { source: input.source, children: [] };
 		var stack = [ root ];
-		var nodes = variables.scanner.scan( source, openDelimiter, closeDelimiter, indentLength );
+		var nodes = variables.scanner.scan( input );
 		for ( var i = 1; i <= nodes.len(); i++ ) {
 			var node = nodes[ i ];
 			var parent = stack[ stack.len() ];
@@ -28,7 +26,7 @@ class {
 				if ( parent.kind == "section" ) {
 					parent.source = root.source;
 				} else if ( parent.kind == "block" || parent.kind == "parent" ) {
-					prepareInheritance( parent, nodes, i, source );
+					prepareInheritance( parent, nodes, i, root.source );
 				}
 				stack.pop();
 				continue;

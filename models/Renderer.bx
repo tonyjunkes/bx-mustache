@@ -54,9 +54,11 @@ class {
 	private struct function compileRoot(
 		required string source, string openDelimiter = "{{", string closeDelimiter = "}}", numeric indentLength = 0
 	) {
+		// Pass the validated source settings through compilation. Indentation only affects diagnostics.
+		var input = arguments;
 		return variables.cache.getOrCompile(
 			source, openDelimiter, closeDelimiter,
-			() => variables.compiler.compile( source, openDelimiter, closeDelimiter, indentLength )
+			() => variables.compiler.compile( input )
 		);
 	}
 
@@ -70,7 +72,7 @@ class {
 	}
 
 	private void function renderNodes( required array nodes, required struct state ) {
-		// Only expansions recurse. Keep a continuation per active section, not per item.
+		// One frame per active ordinary or inverted section, regardless of item count.
 		var sections = [];
 		var index = 1;
 		var count = nodes.len();

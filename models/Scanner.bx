@@ -4,9 +4,11 @@ class {
 		"$": "block", "<": "parent", ">": "partial", "!": "comment"
 	};
 
-	array function scan(
-		required string source, string openDelimiter = "{{", string closeDelimiter = "}}", numeric indentLength = 0
-	) {
+	array function scan( required struct input ) {
+		var source = input.source;
+		var openDelimiter = input.openDelimiter;
+		var closeDelimiter = input.closeDelimiter;
+		var indentLength = input.indentLength;
 		var nodes = [];
 		var cursor = 1;
 		var line = 1;
