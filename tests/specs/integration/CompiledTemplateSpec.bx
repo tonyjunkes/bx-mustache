@@ -1,0 +1,29 @@
+class extends="testbox.system.BaseSpec" {
+	function run() {
+		describe( "Compiled template isolation", () => {
+			it( "renders the same compiled root concurrently with distinct inputs", () => {
+				var greeting = mustacheCompile( "Hello {{name}}! {{{name}}}" );
+				var names = [];
+				for ( var i = 1; i <= 8; i++ ) {
+					var name = "greeting_" & createUUID();
+					names.append( name );
+					thread action="run" name=name greeting=greeting ordinal=i {
+						thread.results = [];
+						for ( var j = 1; j <= 10; j++ ) {
+							var value = attributes.ordinal & "&" & j;
+							thread.results.append( attributes.greeting.render( { name: value } ) );
+						}
+					};
+				}
+				thread action="join" name=arrayToList( names ) timeout=10000;
+				for ( var i = 1; i <= names.len(); i++ ) {
+					var worker = bxThread[ names[ i ] ];
+					expect( worker.results ).toHaveLength( 10 );
+					for ( var j = 1; j <= 10; j++ ) {
+						expect( worker.results[ j ] ).toBeWithCase( "Hello #i#&amp;#j#! #i#&#j#" );
+					}
+				}
+			} );
+		} );
+	}
+}

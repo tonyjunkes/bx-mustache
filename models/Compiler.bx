@@ -1,0 +1,46 @@
+import bxModules.bxMustache.models.Scanner;
+
+class {
+	variables.scanner = new Scanner();
+
+	struct function compile( required string source ) {
+		var root = { source: arguments.source, children: [] };
+		var stack = [ root ];
+		for ( var node in variables.scanner.scan( arguments.source ) ) {
+			if ( !listFind( "text,comment,delimiter", node.kind ) && !len( node.name ) ) {
+				throw( type = "Mustache.SyntaxException", message = "Missing tag name at #location( node )#" );
+			}
+			var parent = stack[ stack.len() ];
+			if ( node.kind == "close" ) {
+				if ( stack.len() == 1 || compare( parent.name, node.name ) != 0 ) {
+					var message = "Unexpected close '#node.name#' at #location( node )#";
+					if ( stack.len() > 1 ) {
+						message &= ". Expected '#parent.name#' opened at #location( parent )#";
+					}
+					throw( type = "Mustache.SyntaxException", message = message );
+				}
+				// Raw body is source[parent.after, parent.closeStart), with one-based offsets.
+				parent.closeStart = node.start;
+				stack.pop();
+				continue;
+			}
+			parent.children.append( node );
+			if ( listFind( "section,inverted,block,parent", node.kind ) ) {
+				node.children = [];
+				stack.append( node );
+			}
+		}
+		if ( stack.len() > 1 ) {
+			var opening = stack[ stack.len() ];
+			throw(
+				type = "Mustache.SyntaxException",
+				message = "Unclosed #opening.kind# '#opening.name#' at #location( opening )#"
+			);
+		}
+		return root;
+	}
+
+	private string function location( required struct node ) {
+		return "line #node.line#, column #node.column#";
+	}
+}

@@ -1,3 +1,5 @@
+import bxModules.bxMustache.models.Renderer;
+
 /**
  * bx-mustache module configuration.
  */
@@ -15,10 +17,23 @@ class {
 	this.dependencies = [];
 
 	function configure() {
-		// These defaults can be overridden by the bx-mustache module entry in boxlang.json.
 		settings = {
 			cacheEnabled: true,
-			cacheMaxEntries: 200
+			cacheMaxEntries: 200,
+			maxExpansionDepth: 64
 		};
+	}
+
+	function onLoad() {
+		var settings = variables.moduleRecord.settings;
+		variables.renderer = new Renderer(
+			cacheEnabled = settings.cacheEnabled,
+			cacheMaxEntries = settings.cacheMaxEntries,
+			maxExpansionDepth = settings.maxExpansionDepth
+		);
+	}
+
+	function getRenderer() {
+		return variables.renderer;
 	}
 }

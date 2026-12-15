@@ -1,4 +1,3 @@
-import bxModules.bxMustache.models.Mustache as MustacheRenderer;
 import tests.resources.DynamicLookupFixture as DynamicLookupFixtureClass;
 
 /**
@@ -8,24 +7,24 @@ class extends="testbox.system.BaseSpec" {
 	function run( testResults, testBox ){
 		describe( "mustache render()", function(){
 			beforeEach( function(){
-				variables.mustache = new MustacheRenderer();
+				variables.renderer = mustache();
 			} );
 
 			it( "keeps collaborators and render internals private without generated accessors", function(){
-				var renderer = variables.mustache;
-				for ( var name in [ "tokenizer", "parser", "cache", "compileTemplates", "contextResolver" ] ) {
+				var renderer = variables.renderer;
+				for ( var name in [ "scanner", "compiler", "cache", "execute", "resolver" ] ) {
 					expect( structKeyExists( renderer, name ) ).toBeFalse();
 					expect( structKeyExists( renderer, "get" & name ) ).toBeFalse();
 					expect( structKeyExists( renderer, "set" & name ) ).toBeFalse();
 				}
 				expect( renderer.render(
-					"{{engine.tokenizer}}|{{engine.parser}}|{{engine.cache}}|{{engine.compileTemplates}}|{{engine.renderNodes}}",
+					"{{engine.scanner}}|{{engine.compiler}}|{{engine.cache}}|{{engine.execute}}|{{engine.resolver}}",
 					{ engine: renderer }
 				) ).toBeWithCase( "||||" );
 			} );
 
 			it( "keeps nested, reentrant, and consecutive render output independent", function(){
-				var renderer = variables.mustache;
+				var renderer = variables.renderer;
 				var source = "before{{##rows}}[{{name}}:{{##values}}{{.}}{{/values}}{{^values}}empty{{/values}}]{{/rows}}/{{lambda}}after";
 				var first = renderer.render( source, {
 					rows: [ { name: "A", values: [ "x", "y" ] }, { name: "B", values: [] } ],
@@ -40,7 +39,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "escapes variables and preserves unescaped output", function(){
-				var output = variables.mustache.render(
+				var output = variables.renderer.render(
 					"{{html}}|{{{html}}}|{{& html}}",
 					{ html: "<b>x</b>" }
 				);
@@ -50,7 +49,7 @@ class extends="testbox.system.BaseSpec" {
 
 			it( "escapes ampersands, angle brackets, quotes, and apostrophes", function(){
 				var raw = '&<>"' & char( 39 );
-				var output = variables.mustache.render(
+				var output = variables.renderer.render(
 					"{{html}}",
 					{ html: raw }
 				);
@@ -59,7 +58,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "renders dotted paths and numeric array indexes", function(){
-				var output = variables.mustache.render(
+				var output = variables.renderer.render(
 					"{{user.name}}|{{users.2.name}}",
 					{
 						user: { name: "Ada" },
@@ -75,25 +74,25 @@ class extends="testbox.system.BaseSpec" {
 
 			it( "does not invoke arbitrary Java methods during lookup", function(){
 				var buffer = new java.lang.StringBuilder( "abc" );
-				expect( variables.mustache.render( "{{buffer.reverse}}", { buffer: buffer } ) ).toBeWithCase( "" );
+				expect( variables.renderer.render( "{{buffer.reverse}}", { buffer: buffer } ) ).toBeWithCase( "" );
 				expect( buffer.toString() ).toBeWithCase( "abc" );
 			} );
 
 			it( "treats null intermediate paths and null array items as missing", function(){
-				expect( variables.mustache.render(
+				expect( variables.renderer.render(
 					"{{user.profile.name}}|{{##items}}[{{name}}:{{.}}]{{/items}}",
 					{ user: { profile: null }, items: [ null ], name: "parent" }
 				) ).toBeWithCase( "|[parent:]" );
 			} );
 
 			it( "accepts tabs between changed delimiters", function(){
-				expect( variables.mustache.render( "{{=<%#char( 9 )#%>=}}<%name%>", { name: "Ada" } ) ).toBeWithCase( "Ada" );
+				expect( variables.renderer.render( "{{=<%#char( 9 )#%>=}}<%name%>", { name: "Ada" } ) ).toBeWithCase( "Ada" );
 			} );
 
 			it( "dedents inherited blocks with tabs without stripping text beginning with t", function(){
 				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					for ( var indentation in [ char( 9 ), "  ", "" ] ) {
-						expect( variables.mustache.render(
+						expect( variables.renderer.render(
 							"{{<layout}}{{$body}}#newline##indentation#text#newline#{{/body}}{{/layout}}",
 							{}, { layout: "{{$body}}default{{/body}}" }
 						) ).toBeWithCase( "text#newline#" );
@@ -104,7 +103,7 @@ class extends="testbox.system.BaseSpec" {
 			it( "resolves values from native objects via dynamic path lookup", function(){
 				var person = new DynamicLookupFixtureClass()
 					.init( "Ada", "Architect" );
-				var output = variables.mustache.render(
+				var output = variables.renderer.render(
 					"{{person.name}}|{{person.role}}|{{person.missing}}",
 					{ person: person }
 				);
@@ -120,7 +119,7 @@ class extends="testbox.system.BaseSpec" {
 				};
 
 				expect( function(){
-					variables.mustache.render(
+					variables.renderer.render(
 						"{{action.getCoolThing}}",
 						{ action: mockObject }
 					);
@@ -128,7 +127,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "falls back to parent context when a key is missing in the current item", function(){
-				var output = variables.mustache.render(
+				var output = variables.renderer.render(
 					"{{##people}}{{name}}-{{title}};{{/people}}",
 					{
 						title: "Team",
@@ -143,7 +142,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "uses current context with dot lookups inside array sections", function(){
-				var output = variables.mustache.render(
+				var output = variables.renderer.render(
 					"{{##items}}({{.}}){{/items}}",
 					{ items: [ "a", "b", "c" ] }
 				);
@@ -152,7 +151,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "renders sections for struct contexts", function(){
-				var output = variables.mustache.render(
+				var output = variables.renderer.render(
 					"{{##person}}{{name}}:{{role}}{{/person}}",
 					{ person: { name: "Ada", role: "Engineer" } }
 				);
@@ -161,7 +160,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "honors falsey values and inverted sections", function(){
-				var output = variables.mustache.render(
+				var output = variables.renderer.render(
 					"{{##count}}C{{/count}}|{{##empty}}E{{/empty}}|{{^count}}NC{{/count}}|{{^empty}}NE{{/empty}}",
 					{ count: 0, empty: "" }
 				);
@@ -170,7 +169,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "handles empty arrays for sections and inverted sections", function(){
-				var output = variables.mustache.render(
+				var output = variables.renderer.render(
 					"{{##items}}X{{/items}}|{{^items}}Y{{/items}}",
 					{ items: [] }
 				);
@@ -179,7 +178,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "ignores comments and missing partials during rendering", function(){
-				var output = variables.mustache.render(
+				var output = variables.renderer.render(
 					"A{{! comment }}{{> missing}}B",
 					{},
 					{}
@@ -189,13 +188,13 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "renders partials from string and closure values", function(){
-				var fromString = variables.mustache.render(
+				var fromString = variables.renderer.render(
 					"User: {{> row}}",
 					{ name: "Ada" },
 					{ row: "{{name}}" }
 				);
 
-				var fromClosure = variables.mustache.render(
+				var fromClosure = variables.renderer.render(
 					"User: {{> row}}",
 					{ name: "Linus" },
 					{
@@ -209,16 +208,16 @@ class extends="testbox.system.BaseSpec" {
 				expect( fromClosure ).toBeWithCase( "User: Linus" );
 			} );
 
-			it( "supports variable lambdas with arity 0 and 1", function(){
-				var output = variables.mustache.render(
+			it( "uses interpolation lambdas with no parameters", function(){
+				var output = variables.renderer.render(
 					"{{calc}}|{{greet}}|{{templateValue}}",
 					{
 						name: "mustache",
 						calc: function(){
 							return 2 + 2;
 						},
-						greet: function( context ){
-							return "Hi " & arguments.context.name;
+						greet: function(){
+							return "Hi {{name}}";
 						},
 						templateValue: function(){
 							return "{{name}}";
@@ -229,8 +228,8 @@ class extends="testbox.system.BaseSpec" {
 				expect( output ).toBeWithCase( "4|Hi mustache|mustache" );
 			} );
 
-			it( "supports section lambdas with arity 0, 1, and 2", function(){
-				var output = variables.mustache.render(
+			it( "renders the template returned by a section lambda", function(){
+				var output = variables.renderer.render(
 					"{{##zero}}x{{/zero}}|{{##one}}Hi {{name}}{{/one}}|{{##two}}Hi {{name}}{{/two}}",
 					{
 						name: "Ada",
@@ -240,8 +239,8 @@ class extends="testbox.system.BaseSpec" {
 						one: function( text ){
 							return "<" & arguments.text & ">";
 						},
-						two: function( text, renderer ){
-							return "[" & arguments.renderer( arguments.text ) & "]";
+						two: function( text ){
+							return "[" & arguments.text & "]";
 						}
 					}
 				);
@@ -250,7 +249,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "renders lambda results containing only the current alternate delimiter", function(){
-				expect( variables.mustache.render(
+				expect( variables.renderer.render(
 					"{{= | | =}}<|##lambda|-|/lambda|>", {
 						planet: "Earth",
 						lambda: ( text ) => text & "|planet|" & text
@@ -258,15 +257,19 @@ class extends="testbox.system.BaseSpec" {
 				) ).toBeWithCase( "<-Earth->" );
 			} );
 
-			it( "uses native falsey string coercion consistently for both section kinds", function(){
-				for ( var value in [ "false", "no", "0", "", false, 0, null, [] ] ) {
-					expect( variables.mustache.render( "{{##value}}yes{{/value}}{{^value}}no{{/value}}", { value: value } ) )
+			it( "distinguishes nonempty strings from falsey values in both section kinds", function(){
+				for ( var value in [ "false", "no", "0" ] ) {
+					expect( variables.renderer.render( "{{##value}}yes{{/value}}{{^value}}no{{/value}}", { value: value } ) )
+						.toBeWithCase( "yes" );
+				}
+				for ( var value in [ "", false, 0, null, [] ] ) {
+					expect( variables.renderer.render( "{{##value}}yes{{/value}}{{^value}}no{{/value}}", { value: value } ) )
 						.toBeWithCase( "no" );
 				}
 			} );
 
 			it( "returns empty output for missing variables and sections", function(){
-				var output = variables.mustache.render(
+				var output = variables.renderer.render(
 					"A{{missing}}B{{##unknown}}X{{/unknown}}C",
 					{}
 				);

@@ -1,10 +1,8 @@
-import bxModules.bxMustache.models.Mustache;
-
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Mustache renderer", () => {
 			beforeEach( () => {
-				variables.renderer = new Mustache();
+				variables.renderer = mustache();
 			} );
 
 			it( "escapes variables but preserves unescaped forms", () => {
@@ -57,7 +55,7 @@ class extends="testbox.system.BaseSpec" {
 					"{{##wrap}}Hello {{name}}{{/wrap}}",
 					{
 						name: "Ada",
-						wrap: function( text, render ) { return "<b>" & render( text ) & "</b>"; }
+						wrap: function( text ) { return "<b>" & text & "</b>"; }
 					}
 				);
 

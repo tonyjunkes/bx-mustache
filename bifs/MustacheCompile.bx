@@ -1,0 +1,8 @@
+@BoxBIF( "mustacheCompile" )
+class {
+	property name="moduleRecord";
+
+	function invoke( required string template ) {
+		return variables.moduleRecord.moduleConfig.getBxClass().getRenderer().compile( arguments.template );
+	}
+}

@@ -1,0 +1,55 @@
+class {
+	variables.kinds = {
+		"&": "raw", "##": "section", "^": "inverted", "/": "close",
+		"$": "block", "<": "parent", ">": "partial", "!": "comment", "=": "delimiter"
+	};
+
+	array function scan( required string source ) {
+		var nodes = [];
+		var cursor = 1;
+		var line = 1;
+		var lineStart = 1;
+		var nextLF = find( char( 10 ), source );
+		while ( cursor <= len( source ) ) {
+			var start = find( "{{", source, cursor );
+			if ( !start ) {
+				nodes.append( { kind: "text", text: mid( source, cursor ) } );
+				break;
+			}
+			if ( start > cursor ) {
+				nodes.append( { kind: "text", text: mid( source, cursor, start - cursor ) } );
+			}
+			// Advance through each LF once, including those inside earlier tags.
+			while ( nextLF && nextLF < start ) {
+				line++;
+				lineStart = nextLF + 1;
+				nextLF = find( char( 10 ), source, lineStart );
+			}
+			var column = start - lineStart + 1;
+			var triple = mid( source, start, 3 ) == "{{{";
+			var contentStart = start + ( triple ? 3 : 2 );
+			var closing = triple ? "}}}" : "}}";
+			var end = find( closing, source, contentStart );
+			if ( !end ) {
+				throw(
+					type = "Mustache.SyntaxException",
+					message = "Unclosed tag '#trim( mid( source, contentStart ) )#' at line #line#, column #column#"
+				);
+			}
+			var name = trim( mid( source, contentStart, end - contentStart ) );
+			var sigil = left( name, 1 );
+			var kind = triple ? "raw" : "variable";
+			if ( !triple && variables.kinds.keyExists( sigil ) ) {
+				kind = variables.kinds[ sigil ];
+				name = trim( mid( name, 2 ) );
+			}
+			nodes.append( {
+				kind: kind, name: name,
+				line: line, column: column,
+				start: start, after: end + len( closing )
+			} );
+			cursor = end + len( closing );
+		}
+		return nodes;
+	}
+}

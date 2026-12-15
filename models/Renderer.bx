@@ -1,0 +1,49 @@
+import bxModules.bxMustache.models.Compiler;
+import bxModules.bxMustache.models.CompiledTemplate;
+import bxModules.bxMustache.models.ContextResolver;
+
+class {
+	variables.compiler = new Compiler();
+	variables.resolver = new ContextResolver();
+
+	function init( required boolean cacheEnabled, required numeric cacheMaxEntries, required numeric maxExpansionDepth ) {
+		final variables.cacheEnabled = arguments.cacheEnabled;
+		final variables.cacheMaxEntries = arguments.cacheMaxEntries;
+		final variables.maxExpansionDepth = arguments.maxExpansionDepth;
+		return this;
+	}
+
+	string function render( required string template, any data = {}, struct partials = {} ) {
+		return compile( arguments.template ).render( arguments.data, arguments.partials );
+	}
+
+	function compile( required string template ) {
+		var root = variables.compiler.compile( arguments.template );
+		return new CompiledTemplate( ( data, partials ) => execute( root, data, partials ) );
+	}
+
+	private string function execute( required struct root, any data, struct partials ) {
+		var output = stringBuilderNew();
+		var contexts = [ arguments.data ];
+		for ( var node in root.children ) {
+			if ( node.kind == "text" ) {
+				output.append( node.text );
+			} else if ( node.kind == "raw" || node.kind == "variable" ) {
+				var value = variables.resolver.lookup( node.name, contexts );
+				output.append( node.kind == "raw" ? value : escapeHtml( value ) );
+			} else {
+				throw( type = "Mustache.UnsupportedTagException", message = "Rendering #node.kind# tags is not implemented yet." );
+			}
+		}
+		return output.toString();
+	}
+
+	private string function escapeHtml( required string value ) {
+		var text = replace( arguments.value, "&", "&amp;", "all" );
+		text = replace( text, "<", "&lt;", "all" );
+		text = replace( text, ">", "&gt;", "all" );
+		text = replace( text, '"', "&quot;", "all" );
+		text = replace( text, "'", "&##x27;", "all" );
+		return replace( text, "/", "&##x2f;", "all" );
+	}
+}

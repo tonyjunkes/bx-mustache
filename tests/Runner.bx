@@ -7,18 +7,20 @@ class {
 		);
 		println( suite.run() );
 		var results = suite.getResult();
+		// Account for the whole corpus even while individual categories are failing.
+		if ( directory == "tests.specs" || directory == "tests.specs.conformance" ) {
+			verifyConformance( results.getBundleStats() );
+		}
 		// TestBox reports failures without setting the CLI process exit status.
 		if ( results.getTotalFail() > 0 || results.getTotalError() > 0 || results.getTotalSpecs() == 0 ) {
 			throw( type = "Mustache.TestFailure", message = "The test suite failed, errored, or discovered no tests." );
-		}
-		if ( directory == "tests.specs" || directory == "tests.specs.conformance" ) {
-			verifyConformance( results.getBundleStats() );
 		}
 	}
 
 	private function verifyConformance( required array bundles ) {
 		var manifest = jsonDeserialize( fileRead( expandPath( "/tests/resources/mustache-spec-manifest.json" ) ) );
 		var remaining = manifest.categories;
+		var outstanding = [];
 		var core = 0;
 		var optional = 0;
 		for ( var bundle in arguments.bundles ) {
@@ -32,11 +34,15 @@ class {
 			if ( !structKeyExists( remaining, category ) ) {
 				throw( type = "Mustache.TestFailure", message = "Unexpected or duplicate conformance category: #category#" );
 			}
-			if ( bundle.totalPass != remaining[ category ] || bundle.totalSpecs != remaining[ category ] ) {
+			if ( bundle.totalSpecs != remaining[ category ] || bundle.totalSkipped > 0 ) {
 				throw(
 					type = "Mustache.TestFailure",
-					message = "Expected #remaining[ category ]# #category# examples, passed #bundle.totalPass# of #bundle.totalSpecs#."
+					message = "Expected #remaining[ category ]# #category# examples, found #bundle.totalSpecs# with #bundle.totalSkipped# skipped."
 				);
+			}
+			println( "Mustache #category# passed #bundle.totalPass# of #bundle.totalSpecs#." );
+			if ( bundle.totalPass != remaining[ category ] ) {
+				outstanding.append( category );
 			}
 			if ( arrayFind( manifest.upstream.optionalModules, category ) ) {
 				optional += bundle.totalPass;
@@ -48,8 +54,11 @@ class {
 		if ( !structIsEmpty( remaining ) ) {
 			throw( type = "Mustache.TestFailure", message = "Missing conformance categories: #structKeyList( remaining )#" );
 		}
-		if ( core + optional != manifest.upstream.cases ) {
-			throw( type = "Mustache.TestFailure", message = "Expected #manifest.upstream.cases# upstream examples, passed #core + optional#." );
+		if ( outstanding.len() || core + optional != manifest.upstream.cases ) {
+			throw(
+				type = "Mustache.TestFailure",
+				message = "Passed #core + optional# of #manifest.upstream.cases# upstream examples. Outstanding categories: #outstanding.toList( ', ' )#."
+			);
 		}
 		println( "Mustache #manifest.upstream.tag# passed #core# core and #optional# optional examples." );
 	}

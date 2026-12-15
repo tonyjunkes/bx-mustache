@@ -1,0 +1,45 @@
+class extends="testbox.system.BaseSpec" {
+	function run() {
+		describe( "Template syntax", () => {
+			it( "locates unterminated ordinary and triple tags after LF and CRLF", () => {
+				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var prefix = "{{first}}" & newline & "abc{{second}}" & newline & "  ";
+					for ( var opening in [ "{{", "{{{" ] ) {
+						expectSyntaxError( prefix & opening & "name", "Unclosed tag 'name' at line 3, column 3" );
+					}
+				}
+			} );
+
+			it( "matches the innermost opening name exactly and reports both locations", () => {
+				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					for ( var sigil in [ "##", "^", "$", "<" ] ) {
+						var source = "{{##outer}}" & newline & "  {{#sigil#name}}" & newline & "text{{/NAME}}{{/outer}}";
+						expectSyntaxError( source, "Unexpected close 'NAME' at line 3, column 5. Expected 'name' opened at line 2, column 3" );
+					}
+				}
+			} );
+
+			it( "rejects a missing close after a correctly nested pair and an orphan close", () => {
+				expectSyntaxError( "a{{##outer}}{{^inner}}x{{/inner}}", "Unclosed section 'outer' at line 1, column 2" );
+				expectSyntaxError( "a{{/items}}", "Unexpected close 'items' at line 1, column 2" );
+				expect( () => mustache().compile( "{{##a}}{{^b}}x{{/b}}{{/a}}" ) ).notToThrow();
+			} );
+
+			it( "rejects empty names and the legacy section closing shorthand", () => {
+				for ( var source in [ "{{}}", "{{  }}", "{{{ }}}", "{{& }}", "{{>}}", "{{##}}{{/}}" ] ) {
+					expectSyntaxError( source, "Missing tag name at line 1, column 1" );
+				}
+				expect( () => mustacheRender( "{{##items}}{{/##items}}" ) ).toThrow( type = "Mustache.SyntaxException" );
+			} );
+		} );
+	}
+
+	private function expectSyntaxError( required string source, required string message ) {
+		try {
+			mustacheCompile( arguments.source );
+			fail( "Compilation accepted #arguments.source#" );
+		} catch ( Mustache.SyntaxException e ) {
+			expect( e.message ).toBeWithCase( arguments.message );
+		}
+	}
+}

@@ -1,11 +1,8 @@
-import bxModules.bxMustache.models.Mustache;
-import tests.resources.LegacyBlockParser;
-
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Inheritance rendering regressions", () => {
-			it( "renders multiline blocks from an injected parser without delimiter metadata", () => {
-				var renderer = new Mustache( parser = new LegacyBlockParser() );
+			it( "renders multiline blocks with default delimiters", () => {
+				var renderer = mustache();
 				var newline = char( 10 );
 				expect( renderer.render( "{{$body}}#newline#Hello#newline#{{/body}}" ) )
 					.toBeWithCase( "Hello#newline#" );
@@ -17,7 +14,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "preserves content following standalone blocks and parents with LF and CRLF", () => {
-				var renderer = new Mustache();
+				var renderer = mustache();
 				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					for ( var suffix in [ "Y", "YZ", "  next" & newline & "last" ] ) {
 						expect( renderer.render( "{{$body}}#newline#X#newline#{{/body}}#newline##suffix#" ) )
@@ -29,7 +26,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "removes standalone block opening whitespace without losing the body", () => {
-				var renderer = new Mustache();
+				var renderer = mustache();
 				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					for ( var padding in [ "  ", char( 9 ) ] ) {
 						expect( renderer.render( "{{$body}}#padding##newline#X#newline#{{/body}}" ) )
@@ -39,7 +36,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "preserves alternate delimiters in multiline default and overriding blocks", () => {
-				var renderer = new Mustache();
+				var renderer = mustache();
 				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					var block = "<%$body%>#newline#<%name%>#newline#<%/body%>";
 					expect( renderer.render( "{{=<% %>=}}" & block, { name: "Ada" } ) )
@@ -51,7 +48,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "keeps case-distinct block overrides separate through multiple parents", () => {
-				expect( new Mustache().render(
+				expect( mustache().render(
 					"{{<parent}}{{$A}}upper{{/A}}{{$a}}lower{{/a}}{{/parent}}", {}, {
 						parent: "{{<layout}}{{$A}}parent{{/A}}{{/layout}}",
 						layout: "{{$A}}X{{/A}}|{{$a}}Y{{/a}}"
@@ -60,10 +57,10 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "rejects closing tags whose case differs from their opening tag", () => {
-				var renderer = new Mustache();
+				var renderer = mustache();
 				for ( var sigil in [ "##", "^", "$", "<" ] ) {
 					expect( () => renderer.render( "{{#sigil#name}}text{{/NAME}}", { name: true } ) )
-						.toThrow( type = "Mustache.ParserSectionException" );
+						.toThrow( type = "Mustache.SyntaxException" );
 				}
 			} );
 		} );

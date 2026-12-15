@@ -1,10 +1,8 @@
-import bxModules.bxMustache.models.Mustache;
-
 class extends="testbox.system.BaseSpec" {
 	function run( testResults, testBox ) {
 		describe( "Prepared template rendering", function(){
 			it( "resolves callable partials on every occurrence, including changed and empty sources", function(){
-				var renderer = new Mustache();
+				var renderer = mustache();
 				var calls = 0;
 				var sources = [ "A{{name}}" & char( 13 ) & char( 10 ), "B{{name}}" & char( 10 ), "", "A{{name}}" & char( 13 ) & char( 10 ) ];
 				var partials = { p: function(){ calls++; return sources[ ( ( calls - 1 ) % 4 ) + 1 ]; } };
@@ -17,23 +15,23 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "reuses source without reusing rendered values or indenting interpolated newlines", function(){
-				var renderer = new Mustache();
+				var renderer = mustache();
 				var source = "{{##items}}" & char( 10 ) & "  {{>p}}" & char( 10 ) & "{{/items}}";
 				var partials = { p: "{{name}}" & char( 10 ) & "end" & char( 10 ) };
-				var view = { items: [ { name: "A" & char( 10 ) & "B" }, { name: "C" } ] };
+				var data = { items: [ { name: "A" & char( 10 ) & "B" }, { name: "C" } ] };
 				var expected = "  A" & char( 10 ) & "B" & char( 10 ) & "  end" & char( 10 ) & "  C" & char( 10 ) & "  end" & char( 10 );
-				expect( renderer.render( source, view, partials ) ).toBeWithCase( expected );
-				renderer.configureCache( enabled = false );
-				expect( renderer.render( source, view, partials ) ).toBeWithCase( expected );
+				expect( renderer.render( source, data, partials ) ).toBeWithCase( expected );
+				renderer = mustache( cacheEnabled = false );
+				expect( renderer.render( source, data, partials ) ).toBeWithCase( expected );
 				expect( renderer.getCacheStats().currentEntries ).toBe( 0 );
 			} );
 
 			it( "materializes exact nested lambda bodies from cached source spans", function(){
-				var renderer = new Mustache();
+				var renderer = mustache();
 				var seen = [];
 				var body = "A" & char( 13 ) & char( 10 ) & "{{value}}";
 				var source = "{{##outer}}{{##wrap}}" & body & "{{/wrap}}{{/outer}}";
-				var wrap = function( text, render ){ arrayAppend( seen, text ); return render( text ); };
+				var wrap = function( text ){ arrayAppend( seen, text ); return text; };
 				expect( renderer.render( source, { outer: [ { value: "one", wrap: wrap } ] } ) ).toBeWithCase( "A" & char( 13 ) & char( 10 ) & "one" );
 				expect( renderer.render( source, { outer: [ { value: "two", wrap: wrap }, { value: "three", wrap: wrap } ] } ) )
 					.toBeWithCase( "A" & char( 13 ) & char( 10 ) & "twoA" & char( 13 ) & char( 10 ) & "three" );
@@ -42,8 +40,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "isolates prepared sources across simultaneous renders on a shared renderer", function(){
-				var renderer = new Mustache();
-				renderer.configureCache( maxEntries = 2 );
+				var renderer = mustache( cacheMaxEntries = 2 );
 				var names = [];
 				for ( var i = 1; i <= 6; i++ ) {
 					var name = "preparedTemplates_" & i & "_" & createUUID();

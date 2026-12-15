@@ -1,19 +1,12 @@
-import bxModules.bxMustache.models.Mustache as MustacheRenderer;
-import tests.resources.InstrumentedMustache as InstrumentedMustacheFixture;
-import tests.resources.MockTemplateCache as MockTemplateCacheFixture;
-
-/**
- * Mustache cache integration BDD Test
- */
 class extends="testbox.system.BaseSpec" {
 	function run( testResults, testBox ){
 		describe( "Mustache cache controls integration", function(){
 			beforeEach( function(){
-				variables.mustache = new MustacheRenderer();
+				variables.renderer = mustache();
 			} );
 
 			it( "reports default cache stats", function(){
-				var stats = variables.mustache.getCacheStats();
+				var stats = variables.renderer.getCacheStats();
 
 				expect( stats ).toHaveKey( "enabled" );
 				expect( stats ).toHaveKey( "maxEntries" );
@@ -23,19 +16,16 @@ class extends="testbox.system.BaseSpec" {
 				expect( stats.currentEntries ).toBe( 0 );
 			} );
 
-			it( "enforces a minimum cache size of 1", function(){
-				variables.mustache.configureCache( enabled = true, maxEntries = 0 );
-				var stats = variables.mustache.getCacheStats();
-
-				expect( stats.maxEntries ).toBe( 1 );
+			it( "rejects invalid capacity at creation", function(){
+				expect( () => mustache( cacheMaxEntries = 0 ) ).toThrow();
 			} );
 
-			it( "caches parsed templates by template text", function(){
-				variables.mustache.render( "Hello {{name}}", { name: "Ada" } );
-				var firstStats = variables.mustache.getCacheStats();
+			it( "caches compiled templates by template text", function(){
+				variables.renderer.render( "Hello {{name}}", { name: "Ada" } );
+				var firstStats = variables.renderer.getCacheStats();
 
-				variables.mustache.render( "Hello {{name}}", { name: "Linus" } );
-				var secondStats = variables.mustache.getCacheStats();
+				variables.renderer.render( "Hello {{name}}", { name: "Linus" } );
+				var secondStats = variables.renderer.getCacheStats();
 
 				expect( firstStats.currentEntries ).toBe( 1 );
 				expect( secondStats.currentEntries ).toBe( 1 );
@@ -43,70 +33,49 @@ class extends="testbox.system.BaseSpec" {
 
 			it( "keeps templates differing only in case distinct across cache hits", function(){
 				for ( var i = 1; i <= 2; i++ ) {
-					expect( compare( variables.mustache.render( "Hello {{name}}", { name: "Ada" } ), "Hello Ada" ) ).toBe( 0 );
-					expect( compare( variables.mustache.render( "hello {{name}}", { name: "Ada" } ), "hello Ada" ) ).toBe( 0 );
+					expect( compare( variables.renderer.render( "Hello {{name}}", { name: "Ada" } ), "Hello Ada" ) ).toBe( 0 );
+					expect( compare( variables.renderer.render( "hello {{name}}", { name: "Ada" } ), "hello Ada" ) ).toBe( 0 );
 				}
-				expect( variables.mustache.getCacheStats().currentEntries ).toBe( 2 );
+				expect( variables.renderer.getCacheStats().currentEntries ).toBe( 2 );
 			} );
 
-			it( "retains recently reused templates when evicting entries", function(){
-				var instrumentedmustache = new InstrumentedMustacheFixture();
-				instrumentedmustache.clearCache();
-				instrumentedmustache.configureCache( enabled = true, maxEntries = 2 );
-
-				instrumentedmustache.render( "One {{name}}", { name: "Ada" } );
-				instrumentedmustache.render( "Two {{name}}", { name: "Ada" } );
-				instrumentedmustache.render( "One {{name}}", { name: "Ada" } );
-				instrumentedmustache.render( "Three {{name}}", { name: "Ada" } );
-
-				expect( instrumentedmustache.getParseCallCount() ).toBe( 3 );
-
-				instrumentedmustache.render( "One {{name}}", { name: "Ada" } );
-				instrumentedmustache.render( "Two {{name}}", { name: "Ada" } );
-
-				expect( instrumentedmustache.getParseCallCount() ).toBe( 4 );
+			it( "keeps independent caches separate when clearing a renderer", function(){
+				var other = mustache();
+				other.render( "other" );
+				variables.renderer.render( "first" );
+				variables.renderer.clearCache();
+				expect( variables.renderer.getCacheStats().currentEntries ).toBe( 0 );
+				expect( other.getCacheStats().currentEntries ).toBe( 1 );
 			} );
 
-			it( "can disable cache and avoid storing parsed templates", function(){
-				variables.mustache.render( "A {{name}}", { name: "Ada" } );
-				variables.mustache.configureCache( enabled = false );
-
-				var disabledStats = variables.mustache.getCacheStats();
+			it( "can disable cache and avoid storing compiled templates", function(){
+				variables.renderer = mustache( cacheEnabled = false );
+				var disabledStats = variables.renderer.getCacheStats();
 				expect( disabledStats.enabled ).toBeFalse();
 				expect( disabledStats.currentEntries ).toBe( 0 );
 
-				variables.mustache.render( "B {{name}}", { name: "Ada" } );
-				var afterRenderStats = variables.mustache.getCacheStats();
+				variables.renderer.render( "B {{name}}", { name: "Ada" } );
+				var afterRenderStats = variables.renderer.getCacheStats();
 				expect( afterRenderStats.currentEntries ).toBe( 0 );
 			} );
 
-			it( "evicts least recently used templates when max entries is exceeded", function(){
-				variables.mustache.configureCache( enabled = true, maxEntries = 1 );
+			it( "bounds cache entries at the configured capacity", function(){
+				variables.renderer = mustache( cacheMaxEntries = 1 );
 
-				variables.mustache.render( "One {{name}}", { name: "Ada" } );
-				variables.mustache.render( "Two {{name}}", { name: "Ada" } );
-				var stats = variables.mustache.getCacheStats();
+				variables.renderer.render( "One {{name}}", { name: "Ada" } );
+				variables.renderer.render( "Two {{name}}", { name: "Ada" } );
+				var stats = variables.renderer.getCacheStats();
 
 				expect( stats.maxEntries ).toBe( 1 );
 				expect( stats.currentEntries ).toBe( 1 );
 			} );
 
 			it( "clears cache entries manually", function(){
-				variables.mustache.render( "Hello {{name}}", { name: "Ada" } );
-				variables.mustache.clearCache();
+				variables.renderer.render( "Hello {{name}}", { name: "Ada" } );
+				variables.renderer.clearCache();
 
-				var stats = variables.mustache.getCacheStats();
+				var stats = variables.renderer.getCacheStats();
 				expect( stats.currentEntries ).toBe( 0 );
-			} );
-
-			it( "accepts a custom ITemplateCache implementation via init()", function(){
-				var mockCache = new MockTemplateCacheFixture();
-				var mustache = new MustacheRenderer().init( cache = mockCache );
-
-				mustache.render( "Hello {{name}}", { name: "Ada" } );
-				mustache.render( "Hello {{name}}", { name: "Linus" } );
-
-				expect( mockCache.getCallCount() ).toBe( 2 );
 			} );
 		} );
 	}

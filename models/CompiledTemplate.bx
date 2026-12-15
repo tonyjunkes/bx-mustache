@@ -1,0 +1,13 @@
+/**
+ * The renderer binds the private root once. Data and partials enter only at render time.
+ */
+class {
+	function init( required function operation ) {
+		final variables.operation = arguments.operation;
+		return this;
+	}
+
+	string function render( any data = {}, struct partials = {} ) {
+		return variables.operation( arguments.data, arguments.partials );
+	}
+}
