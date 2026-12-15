@@ -1,0 +1,53 @@
+/** Run the examples from the installed package in a disposable consumer. */
+class {
+	function main() {
+		var modulePath = getModuleInfo( "bxMustache" ).physicalPath;
+		var readme = fileRead( modulePath & "/README.md" );
+		var blocks = reFind( "(?ms)^```(\w+)\r?\n(.*?)\r?\n```\r?$", readme, 1, true, "all" );
+		var count = 0;
+		for ( var i = 1; i <= blocks.len(); i++ ) {
+			if ( blocks[ i ].match[ 2 ] != "boxlang" ) {
+				continue;
+			}
+			count++;
+			if ( i == blocks.len() || blocks[ i + 1 ].match[ 2 ] != "text" ) {
+				throw( message = "README example #count# needs an expected output block." );
+			}
+			var example = blocks[ i ].match[ 3 ];
+			var expected = blocks[ i + 1 ].match[ 3 ];
+			if ( i > 1 && blocks[ i - 1 ].match[ 2 ] == "mustache" ) {
+				var fixture = "guests.mustache";
+				if ( fileExists( fixture ) ) {
+					throw( message = "Run in a clean consumer directory to avoid overwriting #fixture#." );
+				}
+				fileWrite( fixture, blocks[ i - 1 ].match[ 3 ] & char( 10 ) );
+				try {
+					checkExample( count, example, expected );
+				} finally {
+					fileDelete( fixture );
+				}
+			} else {
+				checkExample( count, example, expected );
+			}
+		}
+		if ( !count ) {
+			throw( message = "No BoxLang examples found in #modulePath#/README.md." );
+		}
+		println( "Passed #count# README examples from #modulePath#." );
+	}
+
+	private function checkExample( required numeric index, required string code, required string expected ) {
+		var path = expandPath( "/example-#createUUID()#.bxs" );
+		fileWrite( path, code );
+		try {
+			bx:savecontent variable="local.actual" {
+				bx:include template=path;
+			}
+			if ( compare( actual, expected ) != 0 ) {
+				throw( message = "README example #index# expected [#expected#], received [#actual#]." );
+			}
+		} finally {
+			fileDelete( path );
+		}
+	}
+}

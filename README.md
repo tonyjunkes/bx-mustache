@@ -1,145 +1,240 @@
 # bx-mustache
 
-Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3), including dynamic names, inheritance and lambdas. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
+Render [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) templates in native BoxLang, including dynamic names, inheritance and lambdas.
 
-## Installation
+This guide covers the **2.0 development branch** for BoxLang 1.20.1 or newer. For the published 1.0 API, see the [1.0.0 guide](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
 
-From a consumer project, install this checkout with CommandBox using its absolute path. Use a separate `BOXLANG_HOME` when trying the development version.
+## Install and render
+
+Check out `bx-mustache-2.0`. In a separate application directory, point `BOXLANG_HOME` at a fresh directory and install the checkout with CommandBox. Use the same home when running BoxLang.
 
 ```sh
+export BOXLANG_HOME="$(mktemp -d)"
 box install /absolute/path/to/bx-mustache --production --save=false
 ```
 
-BoxLang loads the module as `bxMustache`. The ForgeBox command `box install bx-mustache` installs the published release.
-
-## Render a greeting
+BoxLang loads the module as `bxMustache` at startup. Save this example as `hello.bxs` and run `boxlang hello.bxs`.
 
 ```boxlang
-writeOutput( mustacheRender( template = "Hello {{name}}!", data = { name: "Ada" } ) );
-// Hello Ada!
+writeOutput( mustacheRender( template = "Hello, {{name}}!", data = { name: "Ada" } ) );
 ```
 
-Compile once when the same source will be used repeatedly. Each render gets its own input and output, including when multiple threads share a compiled template.
+```text
+Hello, Ada!
+```
+
+Each example below runs as a separate script. Jump to the [API](#public-api), [settings](#settings-and-caching), [errors](#errors-and-recursion) or [migration guide](#migrate-from-10).
+
+## Compile once and reuse
+
+Use `mustacheRender()` for a single result. When you send the same invitation to many people, compile the source once. A compiled template is immutable and safe to share across threads. Each call to `render()` takes fresh data and partials.
 
 ```boxlang
-greeting = mustacheCompile( "Hello {{name}}!" );
-writeOutput( greeting.render( { name: "Ada" } ) );   // Hello Ada!
-writeOutput( greeting.render( { name: "Grace" } ) ); // Hello Grace!
+invite = mustacheCompile( "Welcome, {{name}}!" );
+writeOutput( invite.render( { name: "Ada" } ) & " " & invite.render( { name: "Grace" } ) );
+```
+
+```text
+Welcome, Ada! Welcome, Grace!
 ```
 
 ## Public API
 
-| Built-in function | Result |
+| Call | Result |
 | --- | --- |
 | `mustacheRender( template, data = {}, partials = {} )` | Rendered text |
-| `mustacheCompile( template )` | An immutable compiled template with `render( data = {}, partials = {} )` |
-| `mustache( cacheEnabled = true, cacheMaxEntries = 200, maxExpansionDepth = 64 )` | An independent renderer with `render( template, data = {}, partials = {} )` and `compile( template )` |
+| `mustacheCompile( template )` | A compiled template with `render( data = {}, partials = {} )` |
+| `mustache( cacheEnabled = true, cacheMaxEntries = 200, maxExpansionDepth = 64 )` | An independent renderer with its own [settings and cache](#settings-and-caching) |
 
-The global render and compile functions share one renderer created when the module loads. The factory creates a separate renderer each time.
+The first two functions share the module's renderer. An independent renderer exposes `render( template, data = {}, partials = {} )`, `compile( template )`, `getCacheStats()` and `clearCache()`.
+
+## List guests or show a fallback
+
+A section repeats for each array item. Inside it, `{{.}}` means the current item. An inverted section (`{{^guests}}`) supplies a fallback when the list is empty.
+
+In a **quoted BoxLang string**, write `{{##guests}}` so BoxLang passes a single hash to Mustache. Close both kinds of section with `{{/guests}}`.
 
 ```boxlang
-renderer = mustache();
-writeOutput( renderer.render( "Hello {{name}}!", { name: "A&B" } ) ); // Hello A&amp;B!
-writeOutput( renderer.compile( "{{{name}}}|{{& name}}" ).render( { name: "<Ada>" } ) );
-// <Ada>|<Ada>
+roster = mustacheCompile( "{{##guests}}[{{.}}]{{/guests}}{{^guests}}No guests{{/guests}}" );
+writeOutput( roster.render( { guests: [ "Ada", "Grace" ] } ) );
+writeOutput( " / " & roster.render( { guests: [] } ) );
 ```
 
-Templates are strings. Your application owns file loading and can pass the result of `fileRead()` as the template.
-
-## Looking up data
-
-Use `{{.}}` for the current context and dotted names for nested values. Each struct controls its own key case sensitivity. Array positions start at one.
-
-```boxlang
-writeOutput( mustacheRender( "{{ users.2.name }}", { users: [ { name: "Ada" }, { name: "Grace" } ] } ) );
-// Grace
+```text
+[Ada][Grace] / No guests
 ```
 
-Strings and numbers render as text. Booleans render as `true` or `false`. Missing values, null, out-of-range positions and direct interpolation of arrays, structs or objects produce empty text. Values containing Mustache syntax stay literal.
+Missing names, null, boolean `false`, numeric zero, empty strings and empty arrays select the inverted section. A truthy scalar or struct renders the ordinary section once with that value as the current context. Even `{}`, `"false"`, `"no"` and `"0"` are truthy. Closing the section restores the previous context.
 
-On native BoxLang objects, lookup reads public fields first, including null fields. For a missing field, it tries public `getName()` and then `isName()` accessors with no declared parameters, including generated and inherited getters. Getters can run application code and their errors propagate. Private state, direct method names and Java bean access are excluded. Supply a struct to expose selected values from Java objects.
+## Load a template from a file
 
-Ordinary interpolation escapes `&`, `<`, `>`, `"`, `'` and `/` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#x27;` and `&#x2f;`. Use triple braces or an ampersand tag only for content you intend to insert verbatim.
+Your application reads files and passes strings to the renderer. Save this as `guests.mustache` in the application directory. A template file uses a **single hash**.
 
-## Sections and inverted sections
-
-Use `{{#names}}` to repeat a section for each array item. Inside the section, `{{.}}` refers to the current item. Use `{{^names}}` to render a fallback once in the enclosing context. In quoted BoxLang strings, double the opening section hash.
-
-```boxlang
-roster = mustacheCompile( "{{##names}}[{{.}}]{{/names}}{{^names}}Nobody{{/names}}" );
-writeOutput( roster.render( { names: [ "Ada", "Grace" ] } ) ); // [Ada][Grace]
-writeOutput( roster.render( { names: [] } ) );                 // Nobody
+```mustache
+{{#guests}}<li>{{name}}</li>{{/guests}}
 ```
 
-Missing names, null, false, numeric zero, empty strings and empty arrays select the inverted section. Other non-array values render the ordinary section once with that value as the current context. This includes empty structs and nonempty strings such as `"false"`, `"no"` and `"0"`.
-
-Lookup searches from the current context outward. A present null hides an outer value of the same name. Only the first part of a dotted name searches enclosing contexts. Closing the section restores the previous context.
-
-## Partials
-
-Supply named templates in the `partials` struct on each render. A tag such as `{{>label}}` looks up a literal key using the struct's case sensitivity. Missing keys produce empty text. A provider runs with no arguments each time the tag renders, even when its returned source is cached. Provider errors propagate to the caller.
+Run the script from that directory. Here `trim()` removes any whitespace around the list, including a final newline added by your editor.
 
 ```boxlang
-card = mustacheCompile( "Hello {{>label}}!" );
-writeOutput( card.render( { user: "Ada" }, { label: "{{user}}" } ) );                // Hello Ada!
-writeOutput( card.render( { user: "Grace" }, { label: () => "<b>{{user}}</b>" } ) ); // Hello <b>Grace</b>!
+source = trim( fileRead( "guests.mustache" ) );
+writeOutput( mustacheRender( source, { guests: [ { name: "Ada" }, { name: "Grace" } ] } ) );
 ```
 
-Each partial starts with the default `{{` and `}}` delimiters and uses the surrounding context stack. A standalone partial tag indents each source line with the tag's leading spaces and tabs. Newlines inside interpolated values keep their original whitespace. Invalid partial syntax raises `Mustache.SyntaxException` at render time with the partial name and its original line and column.
+```text
+<li>Ada</li><li>Grace</li>
+```
 
-Partials and parents can include themselves to render finite trees. The root starts at depth zero. Each active partial, parent or lambda consumes one level until it returns. Siblings and section iterations reuse those levels. Exceeding `maxExpansionDepth` raises `Mustache.ExpansionDepthException` before the next provider or lambda runs.
+## Look up data
 
-## Inheritance
-
-Use `{{<layout}}...{{/layout}}` to include a parent from the same `partials` struct. Each `{{$body}}...{{/body}}` block supplies default content in the layout or overrides that content in the caller.
+Dotted names follow nested values. Arrays start at one. In a section, lookup starts with the current item and searches outward, so each guest can use the event title from the surrounding data.
 
 ```boxlang
-page = mustacheCompile( "{{<layout}}{{$body}}Hello {{name}}{{/body}}{{/layout}}" );
+event = { title: "BoxCon", guests: [ { name: "Ada" }, { name: "Grace" } ] };
+writeOutput( mustacheRender( "{{##guests.2}}{{name}} at {{title}}{{/guests.2}}", event ) );
+```
+
+```text
+Grace at BoxCon
+```
+
+Only the first part of `{{guest.address.city}}` searches the context stack. Once Mustache finds `guest`, it looks for `address` only on that value. A present null hides an outer value. Structs respect their own key case sensitivity.
+
+| Value | Output from `{{value}}` |
+| --- | --- |
+| String or number | Its text, with HTML escaping. Mustache tags inside a string stay literal. |
+| Boolean | `true` or `false` |
+| Missing name, null, broken path or out-of-range index | Empty text |
+| Array, struct or object | Empty text, even with raw tags. Use a section, select a field or format the value first. |
+
+On native BoxLang objects, `{{guest.name}}` reads a public field first. If absent, it tries public `getName()` and then `isName()` with no declared parameters, including generated and inherited getters. Private state, arbitrary methods and Java bean lookup are excluded. Getters, lambdas and partial providers can run application code. Pass a struct of selected scalar values to limit what a template can access.
+
+## Escape HTML
+
+Use `{{name}}` for HTML text. Reserve `{{{name}}}` and `{{& name}}` for trusted content you want to insert verbatim.
+
+```boxlang
+badge = { label: "<b>R&D</b>" };
+writeOutput( mustacheRender( "{{label}} | {{{label}}} | {{& label}}", badge ) );
+```
+
+```text
+&lt;b&gt;R&amp;D&lt;&#x2f;b&gt; | <b>R&D</b> | <b>R&D</b>
+```
+
+The six escaped characters are `&`, `<`, `>`, `"`, `'` and `/`. They become `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#x27;` and `&#x2f;`, respectively.
+
+## Reuse markup with partials
+
+A partial such as `{{>badge}}` looks up a literal key in the `partials` struct. Supply a template string or a function that returns one. You can change the badge on each render without recompiling the ticket.
+
+```boxlang
+ticket = mustacheCompile( "Guest: {{>badge}}" );
+writeOutput( ticket.render( { name: "Ada" }, { badge: "{{name}}" } ) );
+writeOutput( " / " & ticket.render( { name: "Grace" }, { badge: () => "<b>{{name}}</b>" } ) );
+```
+
+```text
+Guest: Ada / Guest: <b>Grace</b>
+```
+
+Partials inherit the surrounding context stack and start with the default `{{` and `}}` delimiters. Lookup respects the struct's case sensitivity. A missing key yields empty text. A provider receives no arguments and runs on every inclusion, even if the returned source is cached.
+
+A standalone partial tag adds its leading spaces and tabs to each line of the partial source. Newlines inside interpolated values keep their original indentation.
+
+### Inherit a layout
+
+A parent tag such as `{{<layout}}` loads a template from the same `partials` struct. A block such as `{{$body}}` defines default content in the layout. Override it in the caller to customize the page.
+
+```boxlang
 layouts = { layout: "<main>{{$body}}Welcome{{/body}}</main>" };
-writeOutput( page.render( { name: "Ada" }, layouts ) ); // <main>Hello Ada</main>
-writeOutput( mustacheRender( "{{>layout}}", {}, layouts ) ); // <main>Welcome</main>
+page = mustacheCompile( "{{<layout}}{{$body}}Hello, {{name}}!{{/body}}{{/layout}}" );
+writeOutput( mustacheRender( "{{>layout}}", {}, layouts ) );
+writeOutput( " " & page.render( { name: "Ada" }, layouts ) );
 ```
 
-Block names are case-sensitive. Only direct blocks in the parent tag supply overrides. The outermost caller wins across multiple layouts, and each block renders in the context where the layout uses it. A missing parent produces empty text.
-
-Parents follow the same provider, delimiter and indentation rules as partials. An override keeps the delimiters in effect where it was defined. Multiline overrides lose their common leading whitespace and take the indentation of the block they replace.
-
-## Dynamic names
-
-Use `{{>*choice}}` to select a partial from data or `{{<*layout}}...{{/*layout}}` to select a parent. Match the selector and its case in the closing tag. Padding around `*` is optional.
-
-```boxlang
-dynamicPage = mustacheCompile( "{{< * layout }}{{$body}}{{>*choice}}{{/body}}{{/*layout}}" );
-writeOutput( dynamicPage.render(
-    { layout: () => "main", choice: () => "card", name: "Ada" },
-    { main: "<main>{{$body}}{{/body}}</main>", card: "{{name}}" }
-) ); // <main>Ada</main>
+```text
+<main>Welcome</main> <main>Hello, Ada!</main>
 ```
 
-Each occurrence resolves the selector against the current context stack, including dotted names and `.`. A selector lambda runs once with no arguments. Its result renders with the default delimiters. The resulting text is a literal key in `partials`, without HTML escaping or another dereference. Missing selectors and missing templates produce empty text.
+Parents follow the same lookup, provider, delimiter and indentation rules as partials. Only direct child blocks of a parent tag supply overrides. Block names are case-sensitive. Across nested layouts the outermost caller wins. Each override uses the context at the block's location and the delimiters at its definition. Multiline overrides replace their common indentation with the layout block's indentation.
 
-## Lambdas
+### Select templates with dynamic names
 
-Supply a BoxLang function as data to generate Mustache source. Each occurrence calls the function again, even in a cached template. The result renders against the current context stack.
+Prefix a selector with `*` to take a partial or parent name from data. Match the selector, including the star and letter case, in the closing parent tag.
 
 ```boxlang
-message = mustacheCompile( "{{greeting}} {{##wrap}}{{name}}{{/wrap}}" );
-writeOutput( message.render( {
+panel = "{{<*layout}}{{$body}}{{>*choice}}{{/body}}{{/*layout}}";
+templates = { sidebar: "<aside>{{$body}}{{/body}}</aside>", badge: "{{name}}" };
+writeOutput( mustacheRender( panel, { layout: "sidebar", choice: () => "badge", name: "Ada" }, templates ) );
+```
+
+```text
+<aside>Ada</aside>
+```
+
+Selectors support dotted names, `.` and padding around `*`. Each occurrence resolves once. A selector function receives no arguments and its result renders with default delimiters. Mustache uses the resulting text directly as a key without HTML escaping or another lookup in data. Missing selectors and missing templates produce empty text.
+
+## Generate template source with lambdas
+
+A function supplied as data can return Mustache source. Each occurrence runs the function again and renders the result in the current context.
+
+```boxlang
+message = "{{hello}} {{##emphasize}}{{title}}{{/emphasize}}";
+writeOutput( mustacheRender( message, {
     name: "Ada",
-    greeting: () => "Hello",
-    wrap: ( text ) => "<b>" & text & "</b>"
-} ) ); // Hello <b>Ada</b>
+    title: "BoxCon",
+    hello: () => "Hello, {{name}}!",
+    emphasize: ( body ) => "<strong>" & body & "</strong>"
+} ) );
 ```
 
-An interpolation lambda receives no arguments. Its result uses the default `{{ }}` delimiters. Ordinary interpolation then escapes the rendered text. Triple braces and ampersand tags skip that final escaping step.
+```text
+Hello, Ada! <strong>BoxCon</strong>
+```
 
-A section lambda receives only the exact text between the tags, including whitespace and line endings. Its result uses the delimiters active when the section opened. Inverted sections treat a function as truthy and skip it without calling it.
+- An **interpolation lambda** receives no arguments. Its result uses the default delimiters. The outer tag then applies HTML escaping unless you use triple braces or an ampersand.
+- A **section lambda** receives just the original text between the tags, including whitespace and line endings. Here `body` is the string `{{title}}`. The result uses the delimiters active when the section opened.
+- An inverted section treats a function as truthy and skips it without calling it.
 
-Lambdas can run application code. Their errors propagate, and invalid returned templates raise `Mustache.SyntaxException` during rendering.
+## Comments, delimiters and whitespace
 
-## Renderer settings and caching
+Use `{{! ... }}` for comments, including multiline comments. A delimiter tag takes two nonempty strings separated by whitespace. The change lasts until the next change or the end of that template.
 
-To configure `mustacheRender()` and `mustacheCompile()`, set the module options in your BoxLang configuration before startup. Include `enabled: true` on the module. This example limits the shared cache to 50 entries.
+```boxlang
+writeOutput( mustacheRender( "{{! Badge }}{{=<% %>=}}Welcome, <%name%>!", { name: "Ada" } ) );
+```
+
+```text
+Welcome, Ada!
+```
+
+A standalone comment, delimiter change or opening or closing section tag removes the surrounding spaces and tabs on its line and one following LF or CRLF. Inline tags leave surrounding whitespace intact.
+
+## Settings and caching
+
+Create an independent renderer to choose a cache size or limit recursion for one workload. Clearing its cache leaves compiled templates usable.
+
+```boxlang
+renderer = mustache( cacheMaxEntries = 2, maxExpansionDepth = 8 );
+badge = renderer.compile( "{{name}}" );
+writeOutput( renderer.render( "{{name}}", { name: "Ada" } ) );
+writeOutput( " / " & renderer.getCacheStats().hits & " hit / " );
+renderer.clearCache();
+writeOutput( badge.render( { name: "Grace" } ) );
+```
+
+```text
+Ada / 1 hit / Grace
+```
+
+| Setting | Default | Accepted value |
+| --- | --- | --- |
+| `cacheEnabled` | `true` | Boolean. Set to `false` to skip automatic caching. You can still reuse a compiled template. |
+| `cacheMaxEntries` | `200` | Positive integer. A full cache evicts the least recently used entry. |
+| `maxExpansionDepth` | `64` | Positive integer. Limits simultaneous partial, parent and lambda expansions. |
+
+To configure the shared renderer used by `mustacheRender()` and `mustacheCompile()`, set `modules.bxMustache.settings` in `boxlang.json` before startup. Keep `enabled` set to `true` and use JSON booleans and numbers without quotes. This example sets a 50-entry limit.
 
 ```json
 {
@@ -156,71 +251,61 @@ To configure `mustacheRender()` and `mustacheCompile()`, set the module options 
 }
 ```
 
-Each call to `mustache()` starts with the defaults below, regardless of module overrides. Settings are fixed at creation. Invalid settings raise `Mustache.ConfigurationException` with the setting name. Use JSON booleans and numbers without quotes.
+Each call to `mustache()` starts with the defaults above, independent of module settings. Settings stay fixed for the renderer's lifetime. Invalid values raise `Mustache.ConfigurationException` with the setting name.
 
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `cacheEnabled` | `true` | Boolean. Set to `false` to bypass automatic caching. Explicit compiled templates remain reusable. |
-| `cacheMaxEntries` | `200` | Positive integer. The renderer evicts the least recently used entry when a new compilation would exceed this limit. |
-| `maxExpansionDepth` | `64` | Positive integer. Maximum number of simultaneously active partial, parent and lambda expansions per render. |
+Rendering and compilation share a thread-safe cache per renderer. Keys include the exact source and both starting delimiters, preserving case and line endings. The cache holds compiled syntax only. Data, partials and output belong to each render.
 
-Rendering and compiling share the same cache within a renderer. Keys include the exact source and both starting delimiters, preserving case and line endings. Concurrent requests for the same uncached source share one successful compilation. The cache stores only compiled syntax. Data, partials and output belong to each render.
+`getCacheStats()` returns a snapshot with `enabled`, `maxEntries`, `currentEntries`, `hits`, `misses` and `evictions`. A failed compilation counts as a miss and leaves existing entries intact. Disabled caches count no lookups. A compiled template skips the root lookup when you render it. `clearCache()` removes entries and resets counters for that renderer.
 
-```boxlang
-renderer = mustache( cacheMaxEntries = 2 );
-greeting = renderer.compile( "Hi {{name}}" );
-writeOutput( renderer.render( "Hi {{name}}", { name: "Ada" } ) ); // Hi Ada
-stats = renderer.getCacheStats(); // 1 entry, 1 miss, 1 hit
-renderer.clearCache();
-writeOutput( greeting.render( { name: "Grace" } ) ); // Hi Grace
-```
+## Errors and recursion
 
-`getCacheStats()` returns a snapshot with `enabled`, `maxEntries`, `currentEntries`, `hits`, `misses` and `evictions`. A failed compilation counts as a miss and leaves existing entries intact. Disabled caches count no lookups. Rendering an explicitly compiled template skips the root lookup. `clearCache()` removes entries and resets counters for this renderer only. Templates already returned remain usable after clearing or eviction.
-
-## Comments and delimiters
-
-Use `{{! ... }}` for comments, including multiline comments. A tag such as `{{=<% %>=}}` sets the opening and closing delimiters for the rest of that template or until the next change. Supply two nonempty strings separated by whitespace. You can keep the same closing delimiter.
+Compile templates early to catch invalid syntax. Names can include Unicode and punctuation, with padding around the name. Empty names, embedded whitespace, empty path segments such as `{{guest..name}}` and explicit calls are invalid. Opening and closing names must match exactly, even with case-insensitive data.
 
 ```boxlang
-writeOutput( mustacheRender( "{{! Greeting }}Hello {{=<< }}=}}<<name}}!", { name: "Ada" } ) );
-// Hello Ada!
+try {
+    mustacheCompile( "{{##guests}}{{/Guests}}" );
+} catch ( Mustache.SyntaxException error ) {
+    writeOutput( error.message );
+}
 ```
 
-When a comment, delimiter change or opening or closing section tag occupies a line by itself, rendering removes its surrounding spaces and tabs and one following LF or CRLF. Inline tags leave the surrounding text and whitespace intact.
-
-## Syntax errors
-
-Compilation checks tag closure, names and nesting before rendering. Names allow outer padding, Unicode and punctuation. Empty names, embedded whitespace, explicit calls and empty path segments such as `{{user..name}}` are invalid. A `Mustache.SyntaxException` reports one-based lines and columns for LF and CRLF input. A mismatched closing tag also identifies the expected name and opening location. Matching is case-sensitive.
-
-In quoted BoxLang source, double a literal section hash. For example, `mustacheCompile( "{{##items}}{{/Items}}" )` fails because `Items` differs from `items`. In a template file use `{{#items}}` for the opening tag.
-
-## Migrating from 1.0
-
-- Replace `renderMustache()` with `mustacheRender()` and the named argument `view` with `data`.
-- Use `mustacheCompile()` for syntax checks. Tokenization, parsing and syntax tree inspection are private.
-- Create renderers through `mustache()`. Collaborator injection and runtime cache reconfiguration have been removed.
-- Close sections with `{{/items}}`. The old `{{/#items}}` shorthand is invalid.
-- Remove the extra context and render callback parameters from lambdas. Return template source for Mustache to render.
-
-## Contributing
-
-Use BoxLang 1.20.1+ and CommandBox. Install the pinned TestBox 7.2.2+23 development dependency and run the suite from the repository root.
-
-```bash
-box install
-box run-script test
+```text
+Unexpected close 'Guests' at line 1, column 12. Expected 'guests' opened at line 1, column 1
 ```
 
-CommandBox runs the BoxLang CLI with an isolated home under `tests/.boxlang`. For offline runs after installation, set `BOXLANG_JAR_PATH` to the absolute path of your installed BoxLang JAR so CommandBox skips its runtime version lookup. The runner returns a nonzero exit code for failures, errors, empty suites or incomplete conformance runs.
+`Mustache.SyntaxException` reports one-based lines and columns for both LF and CRLF. Templates supplied by partials, parents or lambdas are checked when encountered during rendering. Partial and parent errors include the template name. Exceptions from getters, providers and lambdas propagate to the caller.
 
-Add focused regression tests for parsing and rendering changes. The [nine conformance bundles](tests/specs/conformance/) run 136 core and 58 optional examples from the [unmodified upstream JSON](tests/resources/mustache-spec/) with exact case and line endings. [MustacheConformance.bx](tests/resources/MustacheConformance.bx) supplies the BoxLang lambda adapters. The runner checks discovered categories and passing counts against the [pinned manifest](tests/resources/mustache-spec-manifest.json). Update the corpus, manifest and adapters together when advancing the specification.
+Recursive partials can render a finite tree. Here each child becomes the current context. Give leaf nodes an empty `children` array so lookup stops there.
 
-Run the conformance suite separately with the command below. The [1.0.0 performance baseline](docs/1.0-baseline.md) requires a baseline checkout.
-
-```bash
-box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx --directory=tests.specs.conformance
+```boxlang
+tree = { name: "Team", children: [
+    { name: "Ada", children: [] },
+    { name: "Grace", children: [] }
+] };
+node = "{{name}}{{##children}}[{{>node}}]{{/children}}";
+writeOutput( mustacheRender( "{{>node}}", tree, { node: node } ) );
 ```
 
-## Acknowledgments
+```text
+Team[Ada][Grace]
+```
 
-`bx-mustache` was heavily based and inspired by the [vast Mustache ecosystem](https://mustache.github.io/) and the many developers who have made it all possible. Thanks!
+The root starts at depth zero. Each active partial, parent or lambda uses one level until it returns. Siblings reuse that level. Ordinary sections and iterations use none. Exceeding `maxExpansionDepth` raises `Mustache.ExpansionDepthException` before the next expansion begins.
+
+## Migrate from 1.0
+
+The package name `bx-mustache` and module name `bxMustache` stay the same. Review callers and template files before upgrading.
+
+| In 1.0 | In 2.0 |
+| --- | --- |
+| `renderMustache()` or a named `view` argument | Use `mustacheRender()` and rename `view` to `data`. Positional arguments keep their order. |
+| `mustacheTokenize()`, `mustacheParse()`, `tokenize()` or `parse()` | Use `mustacheCompile()` to validate and reuse source. Tokens and syntax trees are private. |
+| Direct construction or injected tokenizer, parser or cache | Create a renderer with `mustache()`. |
+| `configureCache()` | Create a renderer with the desired settings. Pass positive integer limits. Use `clearCache()` to discard entries. |
+| `{{/#guests}}` in a template file | Close with `{{/guests}}`. Match the opening name's case. |
+| Java bean lookup, implicit method calls or automatic JSON output | Prepare a struct of display values, pass an explicit lambda or serialize complex values yourself. |
+| Context argument to an interpolation lambda or render callback in a section lambda | Capture application data in a closure. Take no arguments for interpolation or just the raw body for a section. Return template source. |
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development, testing and release instructions.
+
+Thanks to the [Mustache community](https://mustache.github.io/) for the specification, examples and implementations that inspired this module.
