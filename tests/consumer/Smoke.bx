@@ -16,6 +16,9 @@ class {
 		check( greeting.render( data = { name: "Ada" }, partials = {} ), "Hello Ada!" );
 		check( greeting.render( { name: "Grace" } ), "Hello Grace!" );
 		check( mustacheRender( "{{ users.2.name }}", { users: [ { name: "Ada" }, { name: "Grace" } ] } ), "Grace" );
+		var roster = mustacheCompile( "{{##names}}[{{.}}]{{/names}}{{^names}}Nobody{{/names}}" );
+		check( roster.render( { names: [ "Ada", "Grace" ] } ), "[Ada][Grace]" );
+		check( roster.render( { names: [] } ), "Nobody" );
 
 		var renderer = mustache( cacheEnabled = false, cacheMaxEntries = 1, maxExpansionDepth = 2 );
 		check( renderer.render( template = source, data = { name: "A&B" } ), "Hello A&amp;B!" );

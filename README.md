@@ -1,6 +1,6 @@
 # bx-mustache
 
-Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports plain text, interpolation, comments and delimiter changes. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
+Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports plain text, interpolation, sections, inverted sections, comments and delimiter changes. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
 
 ## Installation
 
@@ -61,6 +61,20 @@ On native BoxLang objects, lookup reads public fields first, including null fiel
 
 Ordinary interpolation escapes `&`, `<`, `>`, `"`, `'` and `/` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#x27;` and `&#x2f;`. Use triple braces or an ampersand tag only for content you intend to insert verbatim.
 
+## Sections and inverted sections
+
+Use `{{#names}}` to repeat a section for each array item. Inside the section, `{{.}}` refers to the current item. Use `{{^names}}` to render a fallback once in the enclosing context. In quoted BoxLang strings, double the opening section hash.
+
+```boxlang
+roster = mustacheCompile( "{{##names}}[{{.}}]{{/names}}{{^names}}Nobody{{/names}}" );
+writeOutput( roster.render( { names: [ "Ada", "Grace" ] } ) ); // [Ada][Grace]
+writeOutput( roster.render( { names: [] } ) );                 // Nobody
+```
+
+Missing names, null, false, numeric zero, empty strings and empty arrays select the inverted section. Other non-array values render the ordinary section once with that value as the current context. This includes empty structs and nonempty strings such as `"false"`, `"no"` and `"0"`.
+
+Lookup searches from the current context outward. A present null hides an outer value of the same name. Only the first part of a dotted name searches enclosing contexts. Closing the section restores the previous context.
+
 ## Renderer settings and caching
 
 To configure `mustacheRender()` and `mustacheCompile()`, set the module options in your BoxLang configuration before startup. Include `enabled: true` on the module. This example limits the shared cache to 50 entries.
@@ -110,7 +124,7 @@ writeOutput( mustacheRender( "{{! Greeting }}Hello {{=<< }}=}}<<name}}!", { name
 // Hello Ada!
 ```
 
-When a comment or delimiter change occupies a line by itself, rendering removes its surrounding spaces and tabs and one following LF or CRLF. Inline tags leave the surrounding text and whitespace intact.
+When a comment, delimiter change or opening or closing section tag occupies a line by itself, rendering removes its surrounding spaces and tabs and one following LF or CRLF. Inline tags leave the surrounding text and whitespace intact.
 
 ## Syntax errors
 
@@ -129,7 +143,7 @@ In quoted BoxLang source, double a literal section hash. For example, `mustacheC
 
 This branch accepts the `partials` argument. Partial rendering and expansion limits are pending.
 
-The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Sections, dynamic names, inheritance and lambdas are still in progress. Rendering a recognized but unimplemented tag raises `Mustache.UnsupportedTagException`. The full suite remains red while these features are outstanding.
+The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Dynamic names, inheritance and lambdas are still in progress. Rendering a recognized but unimplemented tag raises `Mustache.UnsupportedTagException`. The full suite remains red while these features are outstanding.
 
 ## Contributing
 

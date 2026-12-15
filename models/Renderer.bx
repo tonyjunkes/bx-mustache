@@ -49,19 +49,51 @@ class {
 	}
 
 	private string function execute( required struct root, any data, struct partials ) {
-		var output = stringBuilderNew();
-		var contexts = [ arguments.data ];
-		for ( var node in root.children ) {
+		var state = { output: stringBuilderNew(), contexts: [ arguments.data ] };
+		renderNodes( root.children, state );
+		return state.output.toString();
+	}
+
+	private void function renderNodes( required array nodes, required struct state ) {
+		for ( var node in nodes ) {
 			if ( node.kind == "text" ) {
-				output.append( node.text );
+				state.output.append( node.text );
 			} else if ( node.kind == "raw" || node.kind == "variable" ) {
-				var value = scalarText( variables.resolver.lookup( node.name, contexts ) );
-				output.append( node.kind == "raw" ? value : escapeHtml( value ) );
+				var value = scalarText( variables.resolver.lookup( node.name, state.contexts ) );
+				state.output.append( node.kind == "raw" ? value : escapeHtml( value ) );
+			} else if ( node.kind == "section" || node.kind == "inverted" ) {
+				renderSection( node, state );
 			} else {
 				throw( type = "Mustache.UnsupportedTagException", message = "Rendering #node.kind# tags is not implemented yet." );
 			}
 		}
-		return output.toString();
+	}
+
+	private void function renderSection( required struct node, required struct state ) {
+		var value = variables.resolver.lookup( node.name, state.contexts );
+		var items = sectionItems( value );
+		if ( node.kind == "inverted" ) {
+			if ( !items.len() ) {
+				renderNodes( node.children, state );
+			}
+			return;
+		}
+		for ( var item in items ) {
+			state.contexts.append( item );
+			try {
+				renderNodes( node.children, state );
+			} finally {
+				state.contexts.pop();
+			}
+		}
+	}
+
+	private array function sectionItems( any value ) {
+		// Strict comparisons keep nonempty strings such as "no" and "0" truthy.
+		if ( isNull( arguments.value ) || value === false || value === 0 || value === "" ) {
+			return [];
+		}
+		return isArray( value ) ? value : [ value ];
 	}
 
 	private string function scalarText( any value ) {
