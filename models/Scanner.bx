@@ -11,6 +11,7 @@ class {
 		var cursor = 1;
 		var line = 1;
 		var lineStart = 1;
+		var adjacentBlockStart = 0;
 		var nextLF = find( char( 10 ), source );
 		while ( cursor <= len( source ) ) {
 			var start = find( openDelimiter, source, cursor );
@@ -54,12 +55,15 @@ class {
 				nodes.append( tag );
 			}
 			cursor = resume ? resume : tag.after;
-			// An override can start immediately after its parent tag. Its opening
-			// line still ends before the first line of block content.
 			if ( tag.kind == "block" ) {
-				var bodyStart = resume ? resume : standaloneEnd( source, tag.after );
-				tag.bodyStart = bodyStart ? bodyStart : tag.after;
-				cursor = tag.bodyStart;
+				// A parent or a leading delimiter declaration can share the opening line.
+				if ( !resume && adjacentBlockStart == start ) {
+					var end = standaloneEnd( source, tag.after );
+					cursor = end ? end : tag.after;
+				}
+				tag.bodyStart = cursor;
+			} else if ( tag.kind == "parent" || ( tag.kind == "delimiter" && start == lineStart ) ) {
+				adjacentBlockStart = tag.after;
 			}
 		}
 		return nodes;

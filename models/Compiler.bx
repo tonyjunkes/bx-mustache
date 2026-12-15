@@ -60,10 +60,12 @@ class {
 			opening.overrides = structNew( "casesensitive" );
 			for ( var child in opening.children ) {
 				if ( child.kind == "block" ) {
-					opening.overrides[ child.name ] = child;
+					opening.overrides[ child.blockKey ] = child;
 				}
 			}
 		} else {
+			// Keep BoxLang from converting identifiers such as 01 and 1 to the same integer key.
+			opening.blockKey = "$" & opening.name;
 			opening.source = source;
 			opening.bodyLength = closing.start - len( closing.indent ) - opening.bodyStart;
 			var body = mid( source, opening.bodyStart, opening.bodyLength );
@@ -71,8 +73,8 @@ class {
 			if ( opening.standalone && len( trim( body ) ) ) {
 				opening.indent = opening.definitionIndent;
 			}
-			// Inline default content keeps its surrounding spaces and newline.
-			if ( opening.line == closing.line && len( trim( body ) ) ) {
+			// Across lines the scanner handles each standalone tag independently.
+			if ( opening.line != closing.line && ( !opening.standalone || !closing.standalone ) ) {
 				return;
 			}
 		}
@@ -83,7 +85,13 @@ class {
 			return;
 		}
 		if ( opening.kind == "block" ) {
-			opening.ending = reReplace( mid( source, closing.after, closing.lineEnd - closing.after ), "^[ \t]+", "" );
+			var suffix = mid( source, closing.after, closing.lineEnd - closing.after );
+			opening.ending = reReplace( suffix, "^[ \t]+", "" );
+			// An inline default keeps the literal margin and suffix. An override
+			// uses the margin on every source line and supplies its own final LF if present.
+			if ( opening.line == closing.line && len( trim( body ) ) ) {
+				opening.defaultSuffix = suffix;
+			}
 		}
 		if ( !opening.standalone && len( opening.lineIndent ) ) {
 			opening.indent = opening.lineIndent;

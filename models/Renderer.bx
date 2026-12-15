@@ -164,13 +164,19 @@ class {
 	}
 
 	private void function renderBlock( required struct node, required struct state ) {
-		if ( !state.overrides.keyExists( node.name ) ) {
+		if ( !state.overrides.keyExists( node.blockKey ) ) {
+			if ( node.keyExists( "defaultSuffix" ) ) {
+				state.output.append( node.indent );
+			}
 			renderNodes( node.children, state );
+			if ( node.keyExists( "defaultSuffix" ) ) {
+				state.output.append( node.defaultSuffix );
+			}
 			return;
 		}
 		// A substitution can't replace itself inside its own content.
-		var block = state.overrides[ node.name ];
-		structDelete( state.overrides, node.name );
+		var block = state.overrides[ node.blockKey ];
+		structDelete( state.overrides, node.blockKey );
 		try {
 			var start = state.output.length();
 			renderNodes( blockChildren( block, node.indent ), state );
@@ -178,7 +184,7 @@ class {
 				state.output.append( node.ending );
 			}
 		} finally {
-			state.overrides[ node.name ] = block;
+			state.overrides[ node.blockKey ] = block;
 		}
 	}
 

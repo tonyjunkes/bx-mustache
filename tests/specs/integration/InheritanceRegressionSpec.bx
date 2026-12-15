@@ -1,6 +1,33 @@
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Inheritance rendering regressions", () => {
+			it( "matches numeric block names exactly when merging and restoring overrides", () => {
+				var template = mustacheCompile( "{{<p}}{{$01}}first{{/01}}{{$1}}second{{/1}}{{/p}}" );
+				var layout = "{{$01}}a{{/01}}|{{$1}}b{{/1}}";
+				expect( template.render( {}, { p: layout } ) ).toBeWithCase( "first|second" );
+				expect( template.render( {}, { p: "{{<base}}{{$1}}lower{{/1}}{{/base}}", base: layout & "|" & layout } ) )
+					.toBeWithCase( "first|second|first|second" );
+			} );
+
+			it( "preserves inline block whitespace at either end of a multiline default", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					expect( mustacheRender( "A{{$b}}   #nl#B{{/b}}C" ) ).toBeWithCase( "A   #nl#BC" );
+					expect( mustacheRender( "{{$b}}foo#nl#bar{{/b}}#nl#tail" ) ).toBeWithCase( "foo#nl#bar#nl#tail" );
+					expect( mustacheRender( "  {{$b}}foo#nl#bar{{/b}}  #nl#tail" ) ).toBeWithCase( "  foo#nl#bar  #nl#tail" );
+					expect( mustacheRender( "{{$b}}#nl#bar{{/b}}#nl#tail" ) ).toBeWithCase( "bar#nl#tail" );
+				}
+			} );
+
+			it( "indents every override line at a nonempty inline default and preserves the default", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var partials = { p: "  {{$x}}def{{/x}}#nl#Z" };
+					expect( mustacheRender( "{{<p}}{{$x}}#nl#new#nl#next#nl#{{/x}}{{/p}}", {}, partials ) )
+						.toBeWithCase( "  new#nl#  next#nl#Z" );
+					expect( mustacheRender( "{{<p}}{{/p}}", {}, partials ) ).toBeWithCase( "  def#nl#Z" );
+					expect( mustacheRender( "{{<p}}{{$x}}new{{/x}}{{/p}}", {}, partials ) ).toBeWithCase( "  new#nl#Z" );
+				}
+			} );
+
 			it( "uses the default content's indentation inside an indented standalone block", () => {
 				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					var layout = "  {{$body}}#nl#    default#nl#  {{/body}}#nl#Z";
