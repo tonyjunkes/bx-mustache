@@ -1,0 +1,33 @@
+// Manual diagnostic only. Collection is a JVM decision, never a CI assertion.
+import java:java.lang.System as JavaSystem;
+
+getBoxRuntime().getModuleService().loadModule( new java:java.io.File( expandPath( "/" ) ).toPath() );
+
+function compileGreeting( shared, keep ) {
+	var data = { name: "Ada" };
+	var partials = { p: "{{name}}" };
+	var template = shared ? mustacheCompile( "Hello {{>p}}" ) : mustache().compile( "Hello {{>p}}" );
+	println( template.render( data, partials ) );
+	return {
+		template: keep ? template : null,
+		data: new java:java.lang.ref.WeakReference( data ),
+		partials: new java:java.lang.ref.WeakReference( partials )
+	};
+}
+
+cases = {
+	shared: compileGreeting( true, true ), independent: compileGreeting( false, true ),
+	sharedControl: compileGreeting( true, false ), independentControl: compileGreeting( false, false )
+};
+for ( pass in [ "Keep both compiled templates", "Drop both compiled templates" ] ) {
+	for ( i = 1; i <= 3; i++ ) {
+		JavaSystem::gc();
+		sleep( 100 );
+	}
+	println( pass );
+	for ( name in cases ) {
+		sample = cases[ name ];
+		println( "#name# cleared data=#isNull( sample.data.get() )# partials=#isNull( sample.partials.get() )#" );
+		sample.template = null;
+	}
+}

@@ -37,8 +37,8 @@ class {
 	}
 
 	function compile( required string template ) {
-		var root = compileRoot( arguments.template );
-		return new CompiledTemplate( ( data, partials ) => execute( root, data, partials ) );
+		// Bind the renderer's private scope directly. A closure here also retains the caller.
+		return new CompiledTemplate( variables, compileRoot( arguments.template ) );
 	}
 
 	private struct function compileRoot(
