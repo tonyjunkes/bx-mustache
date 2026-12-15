@@ -15,6 +15,7 @@ class {
 		var greeting = mustacheCompile( template = source );
 		check( greeting.render( data = { name: "Ada" }, partials = {} ), "Hello Ada!" );
 		check( greeting.render( { name: "Grace" } ), "Hello Grace!" );
+		check( mustacheRender( "{{ users.2.name }}", { users: [ { name: "Ada" }, { name: "Grace" } ] } ), "Grace" );
 
 		var renderer = mustache( cacheEnabled = false, cacheMaxEntries = 1, maxExpansionDepth = 2 );
 		check( renderer.render( template = source, data = { name: "A&B" } ), "Hello A&amp;B!" );

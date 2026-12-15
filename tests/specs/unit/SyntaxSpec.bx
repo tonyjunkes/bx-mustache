@@ -1,6 +1,20 @@
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Template syntax", () => {
+			it( "checks names across tag kinds while allowing literal filenames and dynamic name padding", () => {
+				for ( var sigil in [ "&", "##", "^", "$", ">", "<" ] ) {
+					expectSyntaxError( "{{#sigil#full name}}", "Invalid tag name 'full name' at line 1, column 1" );
+				}
+				expectSyntaxError( "{{> * user..name}}", "Invalid tag name '* user..name' at line 1, column 1" );
+				expect( () => mustacheCompile( "{{> ./cards/item.mustache }}{{> * choice.name }}" ) ).notToThrow();
+			} );
+
+			it( "rejects malformed dotted names, embedded whitespace and explicit calls at the tag location", () => {
+				for ( var name in [ "user..name", ".user", "user.", "full name", "user#char( 9 )#name", "user.greet()" ] ) {
+					expectSyntaxError( "a#char( 10 )#  {{ #name# }}", "Invalid tag name '#name#' at line 2, column 3" );
+				}
+			} );
+
 			it( "locates unterminated ordinary and triple tags after LF and CRLF", () => {
 				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					var prefix = "{{first}}" & newline & "abc{{second}}" & newline & "  ";
