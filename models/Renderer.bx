@@ -49,7 +49,10 @@ class {
 	}
 
 	private string function execute( required struct root, any data, struct partials ) {
-		var state = { output: stringBuilderNew(), contexts: [ arguments.data ] };
+		var state = {
+			output: stringBuilderNew(), contexts: [ arguments.data ],
+			partials: arguments.partials, depth: 0
+		};
 		renderNodes( root.children, state );
 		return state.output.toString();
 	}
@@ -59,8 +62,13 @@ class {
 			if ( node.kind == "text" ) {
 				state.output.append( node.text );
 			} else if ( node.kind == "raw" || node.kind == "variable" ) {
-				var value = scalarText( variables.resolver.lookup( node.name, state.contexts ) );
-				state.output.append( node.kind == "raw" ? value : escapeHtml( value ) );
+				var value = variables.resolver.lookup( node.name, state.contexts );
+				if ( isCustomFunction( value ) ) {
+					renderLambda( node, value, state );
+				} else {
+					var text = scalarText( value );
+					state.output.append( node.kind == "raw" ? text : escapeHtml( text ) );
+				}
 			} else if ( node.kind == "section" || node.kind == "inverted" ) {
 				renderSection( node, state );
 			} else {
@@ -69,8 +77,49 @@ class {
 		}
 	}
 
+	private void function enterExpansion( required struct state ) {
+		if ( state.depth >= variables.maxExpansionDepth ) {
+			throw(
+				type = "Mustache.ExpansionDepthException",
+				message = "Maximum expansion depth of #variables.maxExpansionDepth# exceeded."
+			);
+		}
+		state.depth++;
+	}
+
+	private void function renderLambda( required struct node, required function callback, required struct state ) {
+		var output = state.output;
+		enterExpansion( state );
+		try {
+			var root;
+			if ( node.kind == "section" ) {
+				var body = mid( node.source, node.after, node.closeStart - node.after );
+				root = compileRoot( scalarText( callback( body ) ), node.openDelimiter, node.closeDelimiter );
+			} else {
+				root = compileRoot( scalarText( callback() ) );
+			}
+			// Only escaped interpolation needs to capture the rendered result first.
+			if ( node.kind == "variable" ) {
+				state.output = stringBuilderNew();
+			}
+			renderNodes( root.children, state );
+			if ( node.kind == "variable" ) {
+				output.append( escapeHtml( state.output.toString() ) );
+			}
+		} finally {
+			state.output = output;
+			state.depth--;
+		}
+	}
+
 	private void function renderSection( required struct node, required struct state ) {
 		var value = variables.resolver.lookup( node.name, state.contexts );
+		if ( isCustomFunction( value ) ) {
+			if ( node.kind == "section" ) {
+				renderLambda( node, value, state );
+			}
+			return;
+		}
 		var items = sectionItems( value );
 		if ( node.kind == "inverted" ) {
 			if ( !items.len() ) {

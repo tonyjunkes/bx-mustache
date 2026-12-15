@@ -21,6 +21,9 @@ class {
 				}
 				// Raw body is source[parent.after, parent.closeStart), with one-based offsets.
 				parent.closeStart = node.start;
+				if ( parent.kind == "section" ) {
+					parent.source = root.source;
+				}
 				parent.closeStandalone = node.standalone;
 				parent.closeIndent = node.indent;
 				stack.pop();

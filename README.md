@@ -1,6 +1,6 @@
 # bx-mustache
 
-Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports plain text, interpolation, sections, inverted sections, comments and delimiter changes. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
+Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports plain text, interpolation, sections, inverted sections, comments, delimiter changes and lambdas. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
 
 ## Installation
 
@@ -75,6 +75,25 @@ Missing names, null, false, numeric zero, empty strings and empty arrays select 
 
 Lookup searches from the current context outward. A present null hides an outer value of the same name. Only the first part of a dotted name searches enclosing contexts. Closing the section restores the previous context.
 
+## Lambdas
+
+Supply a BoxLang function as data to generate Mustache source. Each occurrence calls the function again, even in a cached template. The result renders against the current context stack.
+
+```boxlang
+message = mustacheCompile( "{{greeting}} {{##wrap}}{{name}}{{/wrap}}" );
+writeOutput( message.render( {
+    name: "Ada",
+    greeting: () => "Hello",
+    wrap: ( text ) => "<b>" & text & "</b>"
+} ) ); // Hello <b>Ada</b>
+```
+
+An interpolation lambda receives no arguments. Its result uses the default `{{ }}` delimiters. Ordinary interpolation then escapes the rendered text. Triple braces and ampersand tags skip that final escaping step.
+
+A section lambda receives only the exact text between the tags, including whitespace and line endings. Its result uses the delimiters active when the section opened. Inverted sections treat a function as truthy and skip it without calling it.
+
+Lambdas can run application code. Their errors propagate, and invalid returned templates raise `Mustache.SyntaxException` during rendering.
+
 ## Renderer settings and caching
 
 To configure `mustacheRender()` and `mustacheCompile()`, set the module options in your BoxLang configuration before startup. Include `enabled: true` on the module. This example limits the shared cache to 50 entries.
@@ -100,7 +119,7 @@ Each call to `mustache()` starts with the defaults below, regardless of module o
 | --- | --- | --- |
 | `cacheEnabled` | `true` | Boolean. Set to `false` to bypass automatic caching. Explicit compiled templates remain reusable. |
 | `cacheMaxEntries` | `200` | Positive integer. The renderer evicts the least recently used entry when a new compilation would exceed this limit. |
-| `maxExpansionDepth` | `64` | Positive integer. Reserved for nested partials, parents and lambdas. Validation is active, enforcement awaits expansion support. |
+| `maxExpansionDepth` | `64` | Positive integer. Limits active nested lambda expansions. Exceeding it raises `Mustache.ExpansionDepthException` before calling the next lambda. Siblings and ordinary section iterations do not accumulate depth. |
 
 Rendering and compiling share the same cache within a renderer. Keys include the exact source and both starting delimiters, preserving case and line endings. Concurrent requests for the same uncached source share one successful compilation. The cache stores only compiled syntax. Data, partials and output belong to each render.
 
@@ -138,12 +157,13 @@ In quoted BoxLang source, double a literal section hash. For example, `mustacheC
 - Use `mustacheCompile()` for syntax checks. Tokenization, parsing and syntax tree inspection are private.
 - Create renderers through `mustache()`. Collaborator injection and runtime cache reconfiguration have been removed.
 - Close sections with `{{/items}}`. The old `{{/#items}}` shorthand is invalid.
+- Remove the extra context and render callback parameters from lambdas. Return template source for Mustache to render.
 
 ## Remaining 2.0 work
 
-This branch accepts the `partials` argument. Partial rendering and expansion limits are pending.
+This branch accepts the `partials` argument. Partial rendering is pending.
 
-The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Dynamic names, inheritance and lambdas are still in progress. Rendering a recognized but unimplemented tag raises `Mustache.UnsupportedTagException`. The full suite remains red while these features are outstanding.
+The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Dynamic names and inheritance are still in progress. Rendering a recognized but unimplemented tag raises `Mustache.UnsupportedTagException`. The full suite remains red while these features are outstanding.
 
 ## Contributing
 

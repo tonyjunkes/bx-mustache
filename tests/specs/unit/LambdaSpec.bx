@@ -1,0 +1,107 @@
+import tests.resources.GeneratedAccessorFixture;
+
+class extends="testbox.system.BaseSpec" {
+	function run() {
+		describe( "Mustache lambdas", () => {
+			it( "calls interpolation without arguments and escapes only the rendered result", () => {
+				var data = {
+					name: "A&B",
+					literal: "{{name}}",
+					label: function() { return structCount( arguments ) & ":<{{&name}}>"; }
+				};
+				expect( mustacheRender( "[{{label}}]|{{{label}}}|{{&label}}|{{literal}}", data ) )
+					.toBeWithCase( "[0:&lt;A&amp;B&gt;]|0:<A&B>|0:<A&B>|{{name}}" );
+			} );
+
+			it( "passes only the untouched body and renders with the opening delimiters", () => {
+				var lf = char( 10 );
+				var crlf = char( 13 ) & lf;
+				var body = "  " & crlf & "  <%! comment %>" & lf & "<%name%><%={{ }}=%>" & crlf & "  ";
+				var received = [];
+				var template = mustacheCompile(
+					"{{=<% %>=}}" & lf & "  <%##wrap%>" & body & "{{/wrap}}" & crlf & "{{name}}"
+				);
+				var result = template.render( {
+					name: "Ada",
+					wrap: function( text ) {
+						received.append( arguments.text );
+						return structCount( arguments ) & ":<%name%>|{{name}}|";
+					}
+				} );
+				expect( result ).toBeWithCase( "1:Ada|{{name}}|Ada" );
+				expect( received ).toHaveLength( 1 );
+				expect( received[ 1 ] ).toBeWithCase( body );
+			} );
+
+			it( "counts active lambdas and rejects the next call before invoking it", () => {
+				var template = mustache( maxExpansionDepth = 2 ).compile(
+					"{{##rows}}{{label}}{{^wrap}}unexpected{{/wrap}}{{/rows}}"
+				);
+				var calls = 0;
+				var data = {
+					rows: [ "A", "B", "C" ],
+					label: () => "{{##wrap}}{{.}}{{/wrap}}",
+					wrap: function( text ) { calls++; return text; }
+				};
+				expect( template.render( data ) ).toBeWithCase( "ABC" );
+				expect( calls ).toBe( 3 );
+				data.wrap = ( text ) => "{{extra}}";
+				data.extra = function() { calls++; return "too deep"; };
+				expect( () => template.render( data ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+				expect( calls ).toBe( 3 );
+			} );
+
+			it( "allows 64 active expansions by default and stops before the 65th call", () => {
+				var template = mustacheCompile( "{{again}}" );
+				var calls = 0;
+				var limit = 64;
+				var data = { again: function() {
+					calls++;
+					return calls < limit ? "{{again}}" : "done";
+				} };
+				expect( template.render( data ) ).toBeWithCase( "done" );
+				calls = 0;
+				limit = 65;
+				expect( () => template.render( data ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+				expect( calls ).toBe( 64 );
+			} );
+
+			it( "propagates application errors and can render again after a lambda fails", () => {
+				var template = mustacheCompile( "[{{label}}]" );
+				var data = {
+					label: () => "{{##wrap}}body{{/wrap}}",
+					wrap: function( text ) { throw( type = "App.WrapError", message = "Cannot wrap " & text ); }
+				};
+				expect( () => template.render( data ) ).toThrow( type = "App.WrapError", regex = "^Cannot wrap body$" );
+				data.wrap = ( text ) => text;
+				expect( template.render( data ) ).toBeWithCase( "[body]" );
+			} );
+
+			it( "uses fresh output, contexts and depth when a lambda reenters its compiled template", () => {
+				var template = mustache( maxExpansionDepth = 1 ).compile( "{{name}}[{{label}}]{{name}}" );
+				var data = {
+					name: "outer",
+					label: () => template.render( { name: "inner", label: () => "{{name}}" } )
+				};
+				expect( template.render( data ) ).toBeWithCase( "outer[inner[inner]inner]outer" );
+			} );
+
+			it( "invokes an explicit closure on a native object while leaving direct methods inaccessible", () => {
+				var person = new GeneratedAccessorFixture();
+				person.label = () => "Hi {{person.name}}";
+				expect( mustacheRender(
+					"{{person.label}}|{{person.greet}}|{{##person.greet}}unexpected{{/person.greet}}",
+					{ person: person }
+				) ).toBeWithCase( "Hi Ada||" );
+				expect( person.calls ).toBe( 0 );
+			} );
+
+			it( "checks returned source when the lambda runs", () => {
+				var template = mustacheCompile( "{{value}}" );
+				expect( () => template.render( { value: () => "{{bad" } ) )
+					.toThrow( type = "Mustache.SyntaxException", regex = "line 1, column 1" );
+				expect( template.render( { value: "{{bad" } ) ).toBeWithCase( "{{bad" );
+			} );
+		} );
+	}
+}

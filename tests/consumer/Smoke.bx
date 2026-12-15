@@ -20,6 +20,13 @@ class {
 		check( roster.render( { names: [ "Ada", "Grace" ] } ), "[Ada][Grace]" );
 		check( roster.render( { names: [] } ), "Nobody" );
 
+		var message = mustacheCompile( "{{greeting}} {{##wrap}}{{name}}{{/wrap}}" );
+		check( message.render( {
+			name: "Ada",
+			greeting: () => "Hello",
+			wrap: ( text ) => "<b>" & text & "</b>"
+		} ), "Hello <b>Ada</b>" );
+
 		var renderer = mustache( cacheEnabled = false, cacheMaxEntries = 1, maxExpansionDepth = 2 );
 		check( renderer.render( template = source, data = { name: "A&B" } ), "Hello A&amp;B!" );
 		check( renderer.compile( "{{{name}}}|{{& name}}" ).render( { name: "<Ada>" } ), "<Ada>|<Ada>" );
