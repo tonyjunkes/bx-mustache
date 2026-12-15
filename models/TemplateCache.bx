@@ -1,0 +1,60 @@
+class {
+	variables.hits = 0;
+	variables.misses = 0;
+	variables.evictions = 0;
+
+	function init( required boolean enabled, required numeric maxEntries ) {
+		final variables.enabled = arguments.enabled;
+		final variables.maxEntries = arguments.maxEntries;
+		// Access order gives exact, case-sensitive keys and LRU promotion on every get.
+		final variables.entries = new java:java.util.LinkedHashMap( 16, 0.75, true );
+		final variables.lockName = "bxMustache.cache." & createUUID();
+		return this;
+	}
+
+	struct function getOrCompile( required string source, required string open, required string close, required function compile ) {
+		if ( !variables.enabled ) {
+			return arguments.compile();
+		}
+
+		// Length prefixes keep delimiter boundaries unambiguous for arbitrary source.
+		var key = len( open ) & ":" & open & len( close ) & ":" & close & source;
+		bx:lock name=variables.lockName type="exclusive" timeout=30 {
+			var root = variables.entries.get( key );
+			if ( !isNull( root ) ) {
+				variables.hits++;
+				return root;
+			}
+			variables.misses++;
+			root = arguments.compile();
+			if ( variables.entries.size() == variables.maxEntries ) {
+				variables.entries.pollFirstEntry();
+				variables.evictions++;
+			}
+			variables.entries.put( key, root );
+			return root;
+		}
+	}
+
+	function clear() {
+		bx:lock name=variables.lockName type="exclusive" timeout=30 {
+			variables.entries.clear();
+			variables.hits = 0;
+			variables.misses = 0;
+			variables.evictions = 0;
+		}
+	}
+
+	struct function stats() {
+		bx:lock name=variables.lockName type="readonly" timeout=30 {
+			return {
+				enabled: variables.enabled,
+				maxEntries: variables.maxEntries,
+				currentEntries: variables.entries.size(),
+				hits: variables.hits,
+				misses: variables.misses,
+				evictions: variables.evictions
+			};
+		}
+	}
+}

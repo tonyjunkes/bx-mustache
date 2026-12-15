@@ -1,0 +1,33 @@
+import java:java.util.concurrent.TimeUnit;
+
+class extends="testbox.system.BaseSpec" {
+	function run() {
+		describe( "Concurrent compilation", () => {
+			it( "compiles a shared cold source once and renders each caller's own data", () => {
+				var renderer = mustache( cacheMaxEntries = 1 );
+				var names = [];
+				var start = new java:java.util.concurrent.CyclicBarrier( 8 );
+				for ( var i = 1; i <= 8; i++ ) {
+					var name = "cold_" & createUUID();
+					names.append( name );
+					thread action="run" name=name renderer=renderer start=start ordinal=i {
+						attributes.start.await( 10, TimeUnit.SECONDS );
+						var data = { name: "N&" & attributes.ordinal };
+						var source = "Hello {{name}}!";
+						thread.result = attributes.ordinal % 2
+							? attributes.renderer.compile( source ).render( data )
+							: attributes.renderer.render( source, data );
+					};
+				}
+				thread action="join" name=arrayToList( names ) timeout=15000;
+				for ( var i = 1; i <= names.len(); i++ ) {
+					expect( bxThread[ names[ i ] ].result ).toBeWithCase( "Hello N&amp;#i#!" );
+				}
+				var stats = renderer.getCacheStats();
+				expect( stats.misses ).toBe( 1 );
+				expect( stats.hits ).toBe( 7 );
+				expect( stats.currentEntries ).toBe( 1 );
+			} );
+		} );
+	}
+}

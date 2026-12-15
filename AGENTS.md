@@ -31,7 +31,8 @@ These rules cover all project-owned files. **Precedence:** if scoped instruction
 | Owner | Responsibility |
 | --- | --- |
 | `ModuleConfig.bx` and `bifs/` | One module-owned renderer for render and compile, independent creation through `mustache()`. |
-| `models/Renderer.bx` | Compile and render operations, per-call contexts, output buffer and HTML escaping. |
+| `models/Renderer.bx` | Settings validation, compile and render operations, per-call contexts, output buffer and HTML escaping. |
+| `models/TemplateCache.bx` | Per-renderer synchronized LRU for compiled roots, cache statistics and clearing. |
 | `models/CompiledTemplate.bx` | Reusable render operation with a private compiled root. |
 | `models/Scanner.bx` | Tag recognition, source offsets, lines and columns. |
 | `models/Compiler.bx` | Name checks, container matching, source spans and private compiled structure. |

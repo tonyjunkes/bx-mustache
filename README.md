@@ -48,6 +48,46 @@ Templates are strings. Your application owns file loading and can pass the resul
 
 Ordinary interpolation escapes `&`, `<`, `>`, `"`, `'` and `/` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#x27;` and `&#x2f;`. Use triple braces or an ampersand tag only for content you intend to insert verbatim.
 
+## Renderer settings and caching
+
+To configure `mustacheRender()` and `mustacheCompile()`, set the module options in your BoxLang configuration before startup. Include `enabled: true` on the module. This example limits the shared cache to 50 entries.
+
+```json
+{
+  "modules": {
+    "bxMustache": {
+      "enabled": true,
+      "settings": {
+        "cacheEnabled": true,
+        "cacheMaxEntries": 50,
+        "maxExpansionDepth": 64
+      }
+    }
+  }
+}
+```
+
+Each call to `mustache()` starts with the defaults below, regardless of module overrides. Settings are fixed at creation. Invalid settings raise `Mustache.ConfigurationException` with the setting name. Use JSON booleans and numbers without quotes.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `cacheEnabled` | `true` | Boolean. Set to `false` to bypass automatic caching. Explicit compiled templates remain reusable. |
+| `cacheMaxEntries` | `200` | Positive integer. The renderer evicts the least recently used entry when a new compilation would exceed this limit. |
+| `maxExpansionDepth` | `64` | Positive integer. Reserved for nested partials, parents and lambdas. Validation is active, enforcement awaits expansion support. |
+
+Rendering and compiling share the same cache within a renderer. Keys include the exact source and both starting delimiters, preserving case and line endings. Concurrent requests for the same uncached source share one successful compilation. The cache stores only compiled syntax. Data, partials and output belong to each render.
+
+```boxlang
+renderer = mustache( cacheMaxEntries = 2 );
+greeting = renderer.compile( "Hi {{name}}" );
+writeOutput( renderer.render( "Hi {{name}}", { name: "Ada" } ) ); // Hi Ada
+stats = renderer.getCacheStats(); // 1 entry, 1 miss, 1 hit
+renderer.clearCache();
+writeOutput( greeting.render( { name: "Grace" } ) ); // Hi Grace
+```
+
+`getCacheStats()` returns a snapshot with `enabled`, `maxEntries`, `currentEntries`, `hits`, `misses` and `evictions`. A failed compilation counts as a miss and leaves existing entries intact. Disabled caches count no lookups. Rendering an explicitly compiled template skips the root lookup. `clearCache()` removes entries and resets counters for this renderer only. Templates already returned remain usable after clearing or eviction.
+
 ## Syntax errors
 
 Compilation checks tag closure, empty names and nesting before rendering. A `Mustache.SyntaxException` reports one-based lines and columns for LF and CRLF input. A mismatched closing tag also identifies the expected name and opening location. Matching is case-sensitive.
@@ -63,7 +103,7 @@ In quoted BoxLang source, double a literal section hash. For example, `mustacheC
 
 ## Remaining 2.0 work
 
-This branch accepts the `partials` argument and reads renderer settings. Partial rendering, automatic caching, cache controls, settings validation and expansion limits are pending. Explicit compiled template reuse works independently of caching.
+This branch accepts the `partials` argument. Partial rendering and expansion limits are pending.
 
 The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Dotted paths, the current context, object access, sections, comments, delimiter changes, standalone lines, dynamic names, inheritance and lambdas are still in progress. Rendering a recognized but unimplemented tag raises `Mustache.UnsupportedTagException`. The full suite remains red while these features are outstanding.
 

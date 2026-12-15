@@ -2,7 +2,7 @@ import bxModules.bxMustache.models.Renderer;
 
 @BoxBIF( "mustache" )
 class {
-	function invoke( boolean cacheEnabled = true, numeric cacheMaxEntries = 200, numeric maxExpansionDepth = 64 ) {
+	function invoke( any cacheEnabled = true, any cacheMaxEntries = 200, any maxExpansionDepth = 64 ) {
 		return new Renderer(
 			cacheEnabled = arguments.cacheEnabled,
 			cacheMaxEntries = arguments.cacheMaxEntries,

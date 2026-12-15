@@ -17,7 +17,68 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "rejects invalid capacity at creation", function(){
-				expect( () => mustache( cacheMaxEntries = 0 ) ).toThrow();
+				expect( () => mustache( cacheMaxEntries = 0 ) )
+					.toThrow( type = "Mustache.ConfigurationException", regex = "cacheMaxEntries" );
+				for ( var value in [ -1, 1.5, true, "2" ] ) {
+					expect( () => mustache( cacheEnabled = false, cacheMaxEntries = value ) )
+						.toThrow( type = "Mustache.ConfigurationException", regex = "cacheMaxEntries" );
+				}
+			} );
+
+			it( "rejects nonpositive and noninteger expansion limits", function(){
+				for ( var value in [ 0, -1, 2.5, true, "64" ] ) {
+					expect( () => mustache( maxExpansionDepth = value ) )
+						.toThrow( type = "Mustache.ConfigurationException", regex = "maxExpansionDepth" );
+				}
+			} );
+
+			it( "rejects nonboolean cache switches before coercion", function(){
+				for ( var value in [ "false", "yes", 1, 0, {} ] ) {
+					expect( () => mustache( cacheEnabled = value ) )
+						.toThrow( type = "Mustache.ConfigurationException", regex = "cacheEnabled" );
+				}
+			} );
+
+			it( "shares compilation across render and compile, keeping each render's input separate", function(){
+				var renderer = variables.renderer;
+				var source = "Welcome {{name}}";
+				var greeting = renderer.compile( source );
+				expect( renderer.render( source, { name: "Ada" } ) ).toBeWithCase( "Welcome Ada" );
+				expect( renderer.compile( source ).render( { name: "Bob" } ) ).toBeWithCase( "Welcome Bob" );
+				expect( greeting.render() ).toBeWithCase( "Welcome " );
+				var stats = renderer.getCacheStats();
+				expect( stats.misses ).toBe( 1 );
+				expect( stats.hits ).toBe( 2 );
+				expect( stats.currentEntries ).toBe( 1 );
+			} );
+
+			it( "evicts the least recently used source after a hit promotes an older entry", function(){
+				var renderer = mustache( cacheMaxEntries = 2 );
+				var old = renderer.compile( "A" );
+				renderer.compile( "B" );
+				renderer.render( "A" );
+				renderer.compile( "C" );
+				expect( renderer.getCacheStats().currentEntries ).toBe( 2 );
+				expect( renderer.render( "A" ) ).toBeWithCase( "A" );
+				expect( renderer.getCacheStats().hits ).toBe( 2 );
+				expect( renderer.render( "B" ) ).toBeWithCase( "B" );
+				expect( renderer.getCacheStats().misses ).toBe( 4 );
+				expect( renderer.getCacheStats().evictions ).toBe( 2 );
+				expect( old.render() ).toBeWithCase( "A" );
+			} );
+
+			it( "clears entries and counters while previously compiled templates remain reusable", function(){
+				var renderer = mustache( cacheMaxEntries = 1 );
+				var greeting = renderer.compile( "Hello {{name}}" );
+				renderer.render( "Hello {{name}}" );
+				renderer.compile( "other" );
+				var before = renderer.getCacheStats();
+				renderer.clearCache();
+				expect( greeting.render( { name: "Ada" } ) ).toBeWithCase( "Hello Ada" );
+				expect( before.currentEntries ).toBe( 1 );
+				expect( renderer.getCacheStats() ).toBe( {
+					enabled: true, maxEntries: 1, currentEntries: 0, hits: 0, misses: 0, evictions: 0
+				} );
 			} );
 
 			it( "caches compiled templates by template text", function(){
@@ -39,6 +100,33 @@ class extends="testbox.system.BaseSpec" {
 				expect( variables.renderer.getCacheStats().currentEntries ).toBe( 2 );
 			} );
 
+			it( "distinguishes line endings, hash collisions and delimiter changes in exact source", function(){
+				var renderer = variables.renderer;
+				var sources = [ "Aa", "BB", "a" & char( 10 ), "a" & char( 13 ) & char( 10 ) ];
+				for ( var source in sources ) {
+					expect( renderer.render( source ) ).toBeWithCase( source );
+				}
+				for ( var source in [ "{{=AB CD=}}", "{{=ab CD=}}", "{{=AB cd=}}" ] ) {
+					renderer.compile( source );
+					renderer.compile( source );
+				}
+				expect( renderer.getCacheStats().currentEntries ).toBe( 7 );
+				expect( renderer.getCacheStats().hits ).toBe( 3 );
+			} );
+
+			it( "leaves a full cache intact when compilation fails", function(){
+				var renderer = mustache( cacheMaxEntries = 1 );
+				renderer.compile( "good" );
+				for ( var i = 1; i <= 2; i++ ) {
+					expect( () => renderer.compile( "{{broken" ) ).toThrow( type = "Mustache.SyntaxException" );
+				}
+				expect( renderer.render( "good" ) ).toBeWithCase( "good" );
+				var stats = renderer.getCacheStats();
+				expect( stats.hits ).toBe( 1 );
+				expect( stats.misses ).toBe( 3 );
+				expect( stats.evictions ).toBe( 0 );
+			} );
+
 			it( "keeps independent caches separate when clearing a renderer", function(){
 				var other = mustache();
 				other.render( "other" );
@@ -57,6 +145,12 @@ class extends="testbox.system.BaseSpec" {
 				variables.renderer.render( "B {{name}}", { name: "Ada" } );
 				var afterRenderStats = variables.renderer.getCacheStats();
 				expect( afterRenderStats.currentEntries ).toBe( 0 );
+				var greeting = variables.renderer.compile( "B {{name}}" );
+				expect( greeting.render( { name: "Bob" } ) ).toBeWithCase( "B Bob" );
+				expect( greeting.render( { name: "Ada" } ) ).toBeWithCase( "B Ada" );
+				expect( variables.renderer.getCacheStats() ).toBe( {
+					enabled: false, maxEntries: 200, currentEntries: 0, hits: 0, misses: 0, evictions: 0
+				} );
 			} );
 
 			it( "bounds cache entries at the configured capacity", function(){
