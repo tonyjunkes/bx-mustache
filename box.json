@@ -1,6 +1,6 @@
 {
     "name":"bx-mustache",
-    "version":"1.0.0",
+    "version":"2.0.0",
     "author":"Tony Junkes",
     "homepage":"https://github.com/tonyjunkes/bx-mustache",
     "documentation":"https://github.com/tonyjunkes/bx-mustache",
@@ -10,7 +10,7 @@
     },
     "bugs":"https://github.com/tonyjunkes/bx-mustache/issues",
     "slug":"bx-mustache",
-    "shortDescription":"A Mustache-inspired template engine for BoxLang",
+    "shortDescription":"Native Mustache v1.4.3 template rendering for BoxLang",
     "type":"boxlang-modules",
     "keywords":[
         "boxlang",
@@ -40,8 +40,13 @@
         "**/.*",
         "testbox/**",
         "tests/**",
-        "docs/**/*.*",
-        "AGENTS.md"
+        "docs/**",
+        "logs/**",
+        "modules/**",
+        "boxlang_modules/**",
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "GLOSSARY.md"
     ],
     "scripts":{
         "test":"boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx"

@@ -1,6 +1,20 @@
 class {
 	function main() {
-		var registered = getModuleInfo( "bxMustache" ).bifs;
+		var info = getModuleInfo( "bxMustache" );
+		check( info.physicalPath, expandPath( "/.boxlang/modules/bx-mustache" ) );
+		var contents = directoryList( info.physicalPath, false, "name" );
+		check( contents.sort( "textnocase" ).toList(), "bifs,box.json,LICENSE,models,ModuleConfig.bx,README.md" );
+		var metadata = jsonDeserialize( fileRead( info.physicalPath & "/box.json" ) );
+		check( metadata.type, "boxlang-modules" );
+		check( metadata.boxlang.moduleName, "bxMustache" );
+		check( info.name, metadata.boxlang.moduleName );
+		check( info.version, metadata.version );
+		if ( !structIsEmpty( metadata.dependencies ) ) {
+			throw( message = "The production package must have no dependencies." );
+		}
+		println( "BoxLang #server.boxlang.version# loaded bxMustache #info.version# from #info.physicalPath#." );
+
+		var registered = info.bifs;
 		if ( registered.len() != 3 ) {
 			throw( message = "Unexpected bxMustache BIFs: #registered.toList()#" );
 		}

@@ -4,7 +4,8 @@ class {
 		var settings = getModuleInfo( "bxMustache" ).settings;
 		var expectedEnabled = getSystemSetting( "MUSTACHE_EXPECT_CACHE_ENABLED", "true" );
 		var expectedMaxEntries = val( getSystemSetting( "MUSTACHE_EXPECT_CACHE_MAX_ENTRIES", "200" ) );
-		if ( settings.cacheEnabled != expectedEnabled || settings.cacheMaxEntries != expectedMaxEntries || settings.maxExpansionDepth != 64 ) {
+		var expectedDepth = val( getSystemSetting( "MUSTACHE_EXPECT_MAX_EXPANSION_DEPTH", "64" ) );
+		if ( settings.cacheEnabled != expectedEnabled || settings.cacheMaxEntries != expectedMaxEntries || settings.maxExpansionDepth != expectedDepth ) {
 			throw( message = "Unexpected module settings: #jsonSerialize( settings )#" );
 		}
 		var greeting = mustacheCompile( "Hello {{name}}!" );
@@ -38,6 +39,20 @@ class {
 			stats = shared.getCacheStats();
 			if ( stats.currentEntries != 2 || stats.evictions != 1 ) {
 				throw( message = "Global cache did not enforce its configured limit." );
+			}
+		}
+		if ( expectedDepth == 1 ) {
+			var partials = { a: "{{>b}}", b: "OK" };
+			try {
+				mustacheCompile( "{{>a}}" ).render( {}, partials );
+				throw( message = "Shared compilation ignored the configured depth limit." );
+			} catch ( Mustache.ExpansionDepthException expected ) {}
+			try {
+				mustacheRender( "{{>a}}", {}, partials );
+				throw( message = "Shared rendering ignored the configured depth limit." );
+			} catch ( Mustache.ExpansionDepthException expected ) {}
+			if ( compare( independent.render( "{{>a}}", {}, partials ), "OK" ) != 0 ) {
+				throw( message = "Independent rendering inherited the module depth limit." );
 			}
 		}
 		println( "bx-mustache module settings and cache isolation passed" );

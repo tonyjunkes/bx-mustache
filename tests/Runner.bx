@@ -1,5 +1,14 @@
 class {
 	function main( args = [] ) {
+		// Load this checkout directly so sibling worktrees cannot shadow it.
+		var checkout = new java:java.io.File( expandPath( "/" ) );
+		getBoxRuntime().getModuleService().loadModule( checkout.toPath() );
+		var info = getModuleInfo( "bxMustache" );
+		println( "BoxLang #server.boxlang.version# loaded bxMustache #info.version# from #info.physicalPath#." );
+		if ( !checkout.getCanonicalFile().equals( new java:java.io.File( info.physicalPath ).getCanonicalFile() ) ) {
+			throw( type = "Mustache.TestFailure", message = "Expected bxMustache from #checkout.getPath()#." );
+		}
+
 		var directory = server.cli.parsed.options[ "directory" ] ?: "tests.specs";
 		var suite = new testbox.system.TestBox(
 			directory = directory,

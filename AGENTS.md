@@ -15,7 +15,7 @@ These rules cover all project-owned files. **Precedence:** if scoped instruction
 - Target BoxLang 1.20.1+ with package type `boxlang-modules` and module name/mapping `bxMustache`.
 - Production code is native `.bx`. Do not add ColdBox, WireBox, CFML compatibility layers, Adobe ColdFusion, Lucee, or `bx-compat-cfml` dependencies.
 - Public BIFs are `mustache`, `mustacheRender` and `mustacheCompile`. The renderer API is documented in `README.md`.
-- Templates and partials are strings. Consumers own file loading.
+- Consumers own file loading. Templates are strings. Partials and parents accept strings or zero-argument providers.
 
 ## Commands
 
@@ -24,7 +24,8 @@ These rules cover all project-owned files. **Precedence:** if scoped instruction
 | Install development dependencies | `box install` | TestBox 7.2.2+23 is development-only. |
 | Run required validation | `box run-script test` | CommandBox runs the BoxLang CLI with `tests/boxlang.json` and isolated `tests/.boxlang`. For offline runs set `BOXLANG_JAR_PATH` to the installed BoxLang JAR. |
 | Run conformance | `box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx --directory=tests.specs.conformance` | Verify 136 core and 58 optional cases across nine bundles. |
-| Repeat 1.0 performance probe | Follow `docs/1.0-baseline.md` on the baseline checkout. | Manual and non-gating. Never add timing assertions to CI. |
+| Check the installed module | Follow `CONTRIBUTING.md` in a fresh consumer directory. | Set a temporary `BOXLANG_HOME` before every install. Run Smoke, Readme and all three settings checks. |
+| Compare performance | Follow `docs/2.0-performance.md` for isolated 1.0 and 2.0 runs. | Manual and non-gating. Never add timing assertions to CI. |
 
 ## Architecture
 
@@ -47,7 +48,8 @@ These rules cover all project-owned files. **Precedence:** if scoped instruction
 - Use native scopes and `bxThread`; protect shared mutable state with `bx:lock`. Cache or synchronization changes require cache and concurrency integration coverage.
 - Test new behavior through public interfaces. Put focused tests in `tests/specs/unit/`, upstream bundles in `tests/specs/conformance/`, cross-component tests in `tests/specs/integration/`, fixtures in `tests/resources/`, and public BIF checks in `tests/specs/BifSpec.bx`.
 - Parsing or rendering changes require the affected Mustache conformance bundle plus the smallest focused regression. Use exact output assertions. Keep the vendored upstream JSON unmodified; record its version in `tests/resources/mustache-spec-manifest.json`. Public API, BIF, registration, or settings changes also require `README.md` and `tests/consumer/` updates as applicable.
-- Before handoff, run `box run-script test`. CI tests BoxLang `latest`, and `snapshot`, then verifies an isolated consumer and module settings. Set a temporary `BOXLANG_HOME` before any consumer package install. Do not publish, deploy, or change external package state unless explicitly requested.
+- Before handoff, run `box run-script test` from the repository root. The runner loads and verifies this checkout directly. Keep sibling worktrees out of module discovery. CI invokes the selected BoxLang CLI directly on `1.20.1`, `latest` and `snapshot` for both the suite and installed consumer.
+- Keep versions in `box.json` and `ModuleConfig.bx` aligned. Ship only the module, package metadata, README and license. Do not tag, publish, deploy or change external package state unless explicitly requested.
 
 ## Agent skills
 

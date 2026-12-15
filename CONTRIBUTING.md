@@ -2,7 +2,7 @@
 
 ## Set up a checkout
 
-Use CommandBox and BoxLang 1.20.1 or newer. From the repository root, install the pinned TestBox 7.2.2+23 development dependency and run the suite.
+Use standalone CommandBox and BoxLang 1.20.1 or newer. From the repository root, install the pinned TestBox 7.2.2+23 development dependency and run the suite.
 
 ```sh
 box install
@@ -11,7 +11,9 @@ box run-script test
 
 The test script runs the BoxLang CLI with [tests/boxlang.json](tests/boxlang.json) and a separate home in `tests/.boxlang`. For offline runs after installation, set `BOXLANG_JAR_PATH` to the absolute path of the installed BoxLang JAR.
 
-The default configuration scans the parent directory for modules. If you have sibling worktrees, use a checkout under a dedicated parent or temporarily point `modulesDirectory` at a directory containing only a link to your checkout. Check `getModuleInfo( "bxMustache" ).physicalPath` if you suspect another copy loaded. Restore any local configuration changes before committing.
+[Runner.bx](tests/Runner.bx) loads the checkout directly, verifies the module path and prints the runtime and module versions. The test mapping resolves module imports from the repository root without scanning sibling worktrees. The installed consumer separately checks automatic module discovery.
+
+The pull request and release workflows run the suite and installed checks on BoxLang `1.20.1`, `latest` and `snapshot`. To reproduce a job with a specific BoxLang CLI on your path, run `boxlang --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx`. Calling the CLI directly avoids CommandBox selecting its own runtime.
 
 ## Make a change
 
@@ -40,12 +42,12 @@ Use a fresh directory and set a temporary `BOXLANG_HOME` **before** installing t
   boxlang --bx-config boxlang.json Settings.bx
   MUSTACHE_EXPECT_CACHE_ENABLED=true MUSTACHE_EXPECT_CACHE_MAX_ENTRIES=2 \
     boxlang --bx-config cache-enabled.json Settings.bx
-  MUSTACHE_EXPECT_CACHE_ENABLED=false MUSTACHE_EXPECT_CACHE_MAX_ENTRIES=3 \
+  MUSTACHE_EXPECT_CACHE_ENABLED=false MUSTACHE_EXPECT_CACHE_MAX_ENTRIES=3 MUSTACHE_EXPECT_MAX_EXPANSION_DEPTH=1 \
     boxlang --bx-config cache-disabled.json Settings.bx
 )
 ```
 
-[Readme.bx](tests/consumer/Readme.bx) reads the README from the loaded module, runs its BoxLang examples and compares the captured output with the displayed results. Check the reported path to confirm the temporary installation loaded. Each settings check starts a new process so BoxLang applies the configuration at startup. Repeat the install in a fresh directory after editing the package.
+[Smoke.bx](tests/consumer/Smoke.bx) checks the loaded path under `.boxlang/modules/bx-mustache`, package contents, metadata and all three BIFs. [Readme.bx](tests/consumer/Readme.bx) runs examples from the installed README and compares their exact output. Each [settings check](tests/consumer/Settings.bx) starts a new process to verify defaults, overrides and independent configuration. Repeat the install in a fresh directory after editing the package.
 
 ## Maintain the Mustache corpus
 
@@ -59,11 +61,7 @@ box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Ru
 
 ## Measure performance
 
-Use the [1.0 baseline](docs/1.0-baseline.md) on the matching checkout. Run each revision's [benchmark](tests/benchmarks/MustacheBenchmark.bxs) from its repository root on the same machine, JVM and BoxLang version.
-
-```sh
-box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/benchmarks/MustacheBenchmark.bxs
-```
+Follow the [2.0 performance comparison](docs/2.0-performance.md) to run the same [benchmark](tests/benchmarks/MustacheBenchmark.bxs) against isolated copies of both engines on the same machine, JVM and BoxLang version. The [1.0 baseline](docs/1.0-baseline.md) covers additional operations specific to the old engine.
 
 Verify equivalent output before comparing timings. Record the environment, workloads, warm-up and sample counts. Report cold compilation, cached rendering and direct compiled rendering separately where available. Keep timing thresholds out of CI.
 

@@ -1,7 +1,7 @@
 {
-  "modulesDirectory": [
-    "${user-dir}/.."
-  ],
+  "mappings": {
+    "/bxModules/bxMustache": "${user-dir}"
+  },
   "modules": {
     "bxMustache": {
       "enabled": true

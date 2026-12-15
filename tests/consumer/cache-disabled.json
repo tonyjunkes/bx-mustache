@@ -4,7 +4,8 @@
       "enabled": true,
       "settings": {
         "cacheEnabled": false,
-        "cacheMaxEntries": 3
+        "cacheMaxEntries": 3,
+        "maxExpansionDepth": 1
       }
     }
   }

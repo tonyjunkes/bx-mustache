@@ -2,18 +2,18 @@
 
 Render [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) templates in native BoxLang, including dynamic names, inheritance and lambdas.
 
-This guide covers the **2.0 development branch** for BoxLang 1.20.1 or newer. For the published 1.0 API, see the [1.0.0 guide](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
+**bx-mustache 2.0.0** requires BoxLang 1.20.1 or newer. Upgrading from the [1.0 API](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0)? See the [migration guide](#migrate-from-10).
 
 ## Install and render
 
-Check out `bx-mustache-2.0`. In a separate application directory, point `BOXLANG_HOME` at a fresh directory and install the checkout with CommandBox. Use the same home when running BoxLang.
+To try 2.0.0 from source, open a separate application directory and install the checkout with standalone CommandBox. Set a temporary `BOXLANG_HOME` before installing and use the same home when running BoxLang.
 
 ```sh
 export BOXLANG_HOME="$(mktemp -d)"
 box install /absolute/path/to/bx-mustache --production --save=false
 ```
 
-BoxLang loads the module as `bxMustache` at startup. Save this example as `hello.bxs` and run `boxlang hello.bxs`.
+Once 2.0.0 is available on ForgeBox, you can install it with `box install bx-mustache@2.0.0` in your application's BoxLang home. BoxLang loads the module as `bxMustache` at startup. Save this example as `hello.bxs` and run `boxlang hello.bxs`.
 
 ```boxlang
 writeOutput( mustacheRender( template = "Hello, {{name}}!", data = { name: "Ada" } ) );
@@ -306,6 +306,6 @@ The package name `bx-mustache` and module name `bxMustache` stay the same. Revie
 | Java bean lookup, implicit method calls or automatic JSON output | Prepare a struct of display values, pass an explicit lambda or serialize complex values yourself. |
 | Context argument to an interpolation lambda or render callback in a section lambda | Capture application data in a closure. Take no arguments for interpolation or just the raw body for a section. Return template source. |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development, testing and release instructions.
+See the [contributor guide](https://github.com/tonyjunkes/bx-mustache/blob/main/CONTRIBUTING.md) for development, testing and release instructions.
 
 Thanks to the [Mustache community](https://mustache.github.io/) for the specification, examples and implementations that inspired this module.
