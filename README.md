@@ -1,6 +1,6 @@
 # bx-mustache
 
-Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It currently renders plain text and simple interpolation. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
+Render Mustache templates in native BoxLang. This branch contains the **2.0 development API** for BoxLang 1.20.1 or newer. It supports plain text, simple interpolation, comments and delimiter changes. For the released engine and its API, see [1.0.0](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0).
 
 ## Installation
 
@@ -48,6 +48,17 @@ Templates are strings. Your application owns file loading and can pass the resul
 
 Ordinary interpolation escapes `&`, `<`, `>`, `"`, `'` and `/` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#x27;` and `&#x2f;`. Use triple braces or an ampersand tag only for content you intend to insert verbatim.
 
+## Comments and delimiters
+
+Use `{{! ... }}` for comments, including multiline comments. A tag such as `{{=<% %>=}}` sets the opening and closing delimiters for the rest of that template or until the next change. Supply two nonempty strings separated by whitespace. You can keep the same closing delimiter.
+
+```boxlang
+writeOutput( mustacheRender( "{{! Greeting }}Hello {{=<< }}=}}<<name}}!", { name: "Ada" } ) );
+// Hello Ada!
+```
+
+When a comment or delimiter change occupies a line by itself, rendering removes its surrounding spaces and tabs and one following LF or CRLF. Inline tags leave the surrounding text and whitespace intact.
+
 ## Syntax errors
 
 Compilation checks tag closure, empty names and nesting before rendering. A `Mustache.SyntaxException` reports one-based lines and columns for LF and CRLF input. A mismatched closing tag also identifies the expected name and opening location. Matching is case-sensitive.
@@ -65,7 +76,7 @@ In quoted BoxLang source, double a literal section hash. For example, `mustacheC
 
 This branch accepts the `partials` argument and reads renderer settings. Partial rendering, automatic caching, cache controls, settings validation and expansion limits are pending. Explicit compiled template reuse works independently of caching.
 
-The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Dotted paths, the current context, object access, sections, comments, delimiter changes, standalone lines, dynamic names, inheritance and lambdas are still in progress. Rendering a recognized but unimplemented tag raises `Mustache.UnsupportedTagException`. The full suite remains red while these features are outstanding.
+The [implementation plan](docs/2.0-plan.md) tracks the remaining [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) behavior. Dotted paths, the current context, object access, sections, dynamic names, inheritance and lambdas are still in progress. Rendering a recognized but unimplemented tag raises `Mustache.UnsupportedTagException`. The full suite remains red while these features are outstanding.
 
 ## Contributing
 

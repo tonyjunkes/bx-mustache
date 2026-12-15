@@ -1,0 +1,23 @@
+class extends="testbox.system.BaseSpec" {
+	function run() {
+		describe( "Standalone whitespace and delimiters", () => {
+			it( "changes only the opening delimiter when the closing delimiter is retained", () => {
+				var greeting = mustacheCompile( "{{=<< }}=}}<<name}}" );
+				expect( greeting.render( { name: "Ada" } ) ).toBeWithCase( "Ada" );
+			} );
+
+			it( "can change back when the active closing delimiter is an equals sign", () => {
+				var source = "{{= | = =}}|name=|= {{ }} =={{name}}";
+				expect( mustache().render( source, { name: "A" } ) ).toBeWithCase( "AA" );
+			} );
+
+			it( "removes each standalone comment line once and leaves adjacent content intact", () => {
+				var tab = char( 9 );
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var source = "A#nl# #tab#{{! one }} #tab##nl#{{! two }}#nl#X#nl##nl#  {{! three }}";
+					expect( mustacheRender( source ) ).toBeWithCase( "A#nl#X#nl##nl#" );
+				}
+			} );
+		} );
+	}
+}
