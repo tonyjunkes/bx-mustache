@@ -1,6 +1,15 @@
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Template syntax", () => {
+			it( "allows parentheses inside literal names while rejecting explicit path calls", () => {
+				var data = { "size(mm)-code": "M" };
+				expect( mustacheRender( "{{size(mm)-code}}/{{&size(mm)-code}}", data ) ).toBeWithCase( "M/M" );
+				expect( mustacheRender( "{{##size(mm)-code}}{{.}}{{/size(mm)-code}}", data ) ).toBeWithCase( "M" );
+				for ( var name in [ "size(mm)", "user.getRole().label", "user.greet(name)" ] ) {
+					expectSyntaxError( "{{#name#}}", "Invalid tag name '#name#' at line 1, column 1" );
+				}
+			} );
+
 			it( "rejects malformed delimiter pairs at their original location after a standalone comment", () => {
 				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					var prefix = "  {{! first#nl#second }}#nl#  ";

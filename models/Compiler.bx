@@ -135,7 +135,7 @@ class {
 			isPath = true;
 		}
 		if ( !len( name ) || reFind( "(?U)\s", name ) ||
-			( isPath && name != "." && reFind( "^\.|\.\.|\.$|\(.*\)", name ) ) ) {
+			( isPath && name != "." && reFind( "^\.|\.\.|\.$|[^.]\(.*\)(\.|$)", name ) ) ) {
 			throw( type = "Mustache.SyntaxException", message = "Invalid tag name '#node.name#' at #location( node )#" );
 		}
 		if ( dynamic ) {
