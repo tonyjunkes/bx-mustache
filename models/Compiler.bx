@@ -7,8 +7,8 @@ class {
 		var root = { source: arguments.source, children: [] };
 		var stack = [ root ];
 		for ( var node in variables.scanner.scan( arguments.source ) ) {
-			if ( !listFind( "text,comment,delimiter", node.kind ) && !len( node.name ) ) {
-				throw( type = "Mustache.SyntaxException", message = "Missing tag name at #location( node )#" );
+			if ( !listFind( "text,comment,delimiter", node.kind ) ) {
+				validateName( node );
 			}
 			var parent = stack[ stack.len() ];
 			if ( node.kind == "close" ) {
@@ -38,6 +38,23 @@ class {
 			);
 		}
 		return root;
+	}
+
+	private void function validateName( required struct node ) {
+		var name = node.name;
+		if ( !len( name ) ) {
+			throw( type = "Mustache.SyntaxException", message = "Missing tag name at #location( node )#" );
+		}
+		// Literal partial, parent and block names are keys, not dotted data paths.
+		var isPath = listFind( "variable,raw,section,inverted", node.kind );
+		if ( listFind( "partial,parent,close", node.kind ) && left( name, 1 ) == "*" ) {
+			name = trim( mid( name, 2 ) );
+			isPath = true;
+		}
+		if ( !len( name ) || reFind( "(?U)\s", name ) ||
+			( isPath && name != "." && reFind( "^\.|\.\.|\.$|\(.*\)", name ) ) ) {
+			throw( type = "Mustache.SyntaxException", message = "Invalid tag name '#node.name#' at #location( node )#" );
+		}
 	}
 
 	private string function location( required struct node ) {

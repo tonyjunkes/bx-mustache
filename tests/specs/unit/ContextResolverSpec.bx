@@ -4,6 +4,25 @@ import tests.resources.DynamicLookupFixture;
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Context lookup through interpolation", () => {
+			it( "respects key case at each step and keeps Unicode and punctuation in padded names", () => {
+				var user = structNew( "casesensitive" );
+				user[ "Prénom-1" ] = "Ada";
+				user[ "prénom-1" ] = "Grace";
+				expect( mustacheRender( "{{ USER.Prénom-1 }}|{{user.prénom-1}}|{{user.PRÉNOM-1}}", { user: user } ) )
+					.toBeWithCase( "Ada|Grace|" );
+			} );
+
+			it( "renders scalar current contexts as text and leaves complex values empty in every interpolation form", () => {
+				var template = mustacheCompile( "{{.}}|{{{.}}}|{{& .}}" );
+				expect( template.render( true ) ).toBeWithCase( "true|true|true" );
+				expect( template.render( false ) ).toBeWithCase( "false|false|false" );
+				expect( template.render( "NO" ) ).toBeWithCase( "NO|NO|NO" );
+				expect( template.render( 0 ) ).toBeWithCase( "0|0|0" );
+				for ( var data in [ null, [ 1 ], { name: "Ada" }, new DynamicLookupFixture(), new java.util.Date( 0 ) ] ) {
+					expect( template.render( data ) ).toBeWithCase( "||" );
+				}
+			} );
+
 			it( "resolves the current context and falls back to parent names", () => {
 				expect( mustacheRender( "{{##items}}{{.}}:{{title}}{{/items}}", { title: "Team", items: [ "Ada" ] } ) )
 					.toBeWithCase( "Ada:Team" );
@@ -11,14 +30,22 @@ class extends="testbox.system.BaseSpec" {
 
 			it( "searches parents only for the first segment of a dotted name", () => {
 				expect( mustacheRender( "{{##items}}[{{user.profile.name}}]{{/items}}", {
-					user: { profile: { name: "Ada" } }, items: [ { other: "value" }, { user: "wrong" } ]
-				} ) ).toBeWithCase( "[Ada][]" );
+					user: { profile: { name: "Ada" } }, items: [ { other: "value" }, { user: "wrong" }, { user: null } ]
+				} ) ).toBeWithCase( "[Ada][][]" );
 			} );
 
 			it( "uses one-based array indexes and treats broken chains as missing", () => {
 				expect( mustacheRender( "{{users.2.name}}|{{a.b.c}}", {
 					users: [ { name: "Ada" }, { name: "Grace" } ], a: {}
 				} ) ).toBeWithCase( "Grace|" );
+			} );
+
+			it( "uses only in-range positive array positions in JSON data", () => {
+				var data = jsonDeserialize( '{"rows":[{"ok":false,"n":0,"text":"0"},null]}' );
+				expect( mustacheRender(
+					"{{rows.1.ok}}|{{rows.1.n}}|{{rows.1.text}}|{{rows.0}}|{{rows.-1}}|{{rows.2.ok}}|{{rows.3}}|{{rows.1e0.ok}}|{{rows.99999999999999}}",
+					data
+				) ).toBeWithCase( "false|0|0||||||" );
 			} );
 
 			it( "resolves public fields and explicit accessors", () => {

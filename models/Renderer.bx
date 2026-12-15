@@ -55,13 +55,23 @@ class {
 			if ( node.kind == "text" ) {
 				output.append( node.text );
 			} else if ( node.kind == "raw" || node.kind == "variable" ) {
-				var value = variables.resolver.lookup( node.name, contexts );
+				var value = scalarText( variables.resolver.lookup( node.name, contexts ) );
 				output.append( node.kind == "raw" ? value : escapeHtml( value ) );
 			} else {
 				throw( type = "Mustache.UnsupportedTagException", message = "Rendering #node.kind# tags is not implemented yet." );
 			}
 		}
 		return output.toString();
+	}
+
+	private string function scalarText( any value ) {
+		if ( !isNull( arguments.value ) && (
+			isInstanceOf( value, "java.lang.String" ) || isInstanceOf( value, "java.lang.Number" ) ||
+			isInstanceOf( value, "java.lang.Boolean" )
+		) ) {
+			return toString( value );
+		}
+		return "";
 	}
 
 	private string function escapeHtml( required string value ) {
