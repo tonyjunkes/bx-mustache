@@ -1,9 +1,59 @@
 class {
-	string function lookup( required string name, required array contexts ) {
-		var data = contexts[ contexts.len() ];
-		if ( isStruct( data ) && !isObject( data ) && structKeyExists( data, name ) && isSimpleValue( data[ name ] ) ) {
-			return data[ name ];
+	any function lookup( required string name, required array contexts ) {
+		if ( name == "." ) {
+			return contexts[ contexts.len() ];
 		}
-		return "";
+		var parts = listToArray( name, "." );
+		for ( var i = contexts.len(); i >= 1; i-- ) {
+			var result = member( contexts[ i ], parts[ 1 ] );
+			if ( isNull( result ) ) {
+				continue;
+			}
+			for ( var j = 2; j <= parts.len(); j++ ) {
+				result = member( result.value, parts[ j ] );
+				if ( isNull( result ) ) {
+					return null;
+				}
+			}
+			return result.value;
+		}
+		return null;
+	}
+
+	// A present null shadows the same name in outer contexts. Only a miss returns null.
+	private any function member( any data, required string key ) {
+		if ( isNull( arguments.data ) ) {
+			return null;
+		}
+		// Native BoxLang classes also satisfy isStruct().
+		if ( isInstanceOf( data, "ortus.boxlang.runtime.runnables.IClassRunnable" ) ) {
+			return objectMember( data, key );
+		}
+		if ( isArray( data ) && reFind( "^[1-9][0-9]*$", key ) && key <= arrayLen( data ) ) {
+			return { value: data[ key ] };
+		}
+		if ( isStruct( data ) && structKeyExists( data, key ) ) {
+			return { value: data[ key ] };
+		}
+		return null;
+	}
+
+	private any function objectMember( required any data, required string key ) {
+		if ( structKeyExists( data, key ) ) {
+			var field = data[ key ];
+			// Keep explicit closures and lambdas, but never expose a method as data.
+			return isCustomFunction( field, "udf" ) ? null : { value: field };
+		}
+		for ( var prefix in [ "get", "is" ] ) {
+			var method = prefix & key;
+			if ( !structKeyExists( data, method ) ) {
+				continue;
+			}
+			var candidate = data[ method ];
+			if ( isCustomFunction( candidate, "udf" ) && arrayLen( getMetadata( candidate ).parameters ) == 0 ) {
+				return { value: invoke( data, method, {} ) };
+			}
+		}
+		return null;
 	}
 }
