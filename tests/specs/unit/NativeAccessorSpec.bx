@@ -4,6 +4,18 @@ import tests.resources.InheritedAccessorFixture;
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Native object access", () => {
+			it( "never selects class methods as partial or parent providers", () => {
+				var partials = new GeneratedAccessorFixture();
+				partials.card = () => "card";
+				var data = { pick: "getBroken" };
+				for ( var source in [ "{{>getRole}}", "{{<getRole}}{{/getRole}}", "{{>*pick}}", "{{<*pick}}{{/*pick}}", "{{>getName}}", "{{>greet}}" ] ) {
+					expect( mustacheRender( source, data, partials ) ).toBeWithCase( "" );
+					expect( mustache().compile( source ).render( data, partials ) ).toBeWithCase( "" );
+				}
+				expect( partials.calls ).toBe( 0 );
+				expect( mustacheCompile( "{{>card}}|{{<card}}{{/card}}" ).render( {}, partials ) ).toBeWithCase( "card|card" );
+			} );
+
 			it( "reads public fields including null without invoking named methods or falling through to getters", () => {
 				var person = new GeneratedAccessorFixture();
 				expect( mustacheRender( "{{person.label}}|{{person.nickname}}|{{person.greet}}|{{person.getName}}|{{person.getRole}}", {

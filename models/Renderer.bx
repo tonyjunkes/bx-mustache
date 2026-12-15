@@ -144,6 +144,11 @@ class {
 		if ( !len( name ) || !structKeyExists( state.partials, name ) ) {
 			return;
 		}
+		var partial = state.partials[ name ];
+		// A class also satisfies the struct argument type. Its methods aren't providers.
+		if ( isCustomFunction( partial, "udf" ) && isInstanceOf( state.partials, "ortus.boxlang.runtime.runnables.IClassRunnable" ) ) {
+			return;
+		}
 		enterExpansion( state );
 		var inherited = state.overrides;
 		try {
@@ -153,7 +158,6 @@ class {
 				structAppend( state.overrides, node.overrides );
 				structAppend( state.overrides, inherited, true );
 			}
-			var partial = state.partials[ name ];
 			var source = isCustomFunction( partial ) ? partial() : partial;
 			var root = compilePartial( name, source, node.indent );
 			renderNodes( root.children, state );

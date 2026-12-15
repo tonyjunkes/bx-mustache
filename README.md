@@ -138,7 +138,7 @@ writeOutput( " / " & ticket.render( { name: "Grace" }, { badge: () => "<b>{{name
 Guest: Ada / Guest: <b>Grace</b>
 ```
 
-Partials inherit the surrounding context stack and start with the default `{{` and `}}` delimiters. Lookup respects the struct's case sensitivity. A missing key yields empty text. A provider receives no arguments and runs on every inclusion, even if the returned source is cached.
+Partials inherit the surrounding context stack and start with the default `{{` and `}}` delimiters. Lookup respects the struct's case sensitivity. A missing key yields empty text. A provider receives no arguments and runs on every inclusion, even if the returned source is cached. If you pass a BoxLang class instance as `partials`, method names count as missing. Explicit closure and lambda fields still work as providers.
 
 A standalone partial tag adds its leading spaces and tabs to each line of the partial source. Newlines inside interpolated values keep their original indentation.
 

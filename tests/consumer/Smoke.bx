@@ -36,6 +36,7 @@ class {
 		var card = mustacheCompile( "Hello {{>label}}!" );
 		check( card.render( { user: "Ada" }, { label: "{{user}}" } ), "Hello Ada!" );
 		check( card.render( { user: "Grace" }, { label: () => "<b>{{user}}</b>" } ), "Hello <b>Grace</b>!" );
+		check( mustacheRender( "{{>getBroken}}|{{<*key}}{{/*key}}", { key: "getBroken" }, this ), "|" );
 
 		var page = mustacheCompile( "{{<layout}}{{$body}}Hello {{name}}{{/body}}{{/layout}}" );
 		var layouts = { layout: "<main>{{$body}}Welcome{{/body}}</main>" };
@@ -74,6 +75,10 @@ class {
 		} catch ( Mustache.SyntaxException expected ) {}
 
 		println( "bx-mustache installed consumer passed" );
+	}
+
+	function getBroken() {
+		throw( message = "Selected a class method as a partial provider." );
 	}
 
 	private function check( required string actual, required string expected ) {
