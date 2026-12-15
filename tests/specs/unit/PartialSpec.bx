@@ -1,6 +1,22 @@
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Named partials", () => {
+			it( "keeps four nested sections per partial off the expansion call stack", () => {
+				var step = repeatString( "{{##x}}", 4 ) & "{{>step}}" & repeatString( "{{/x}}", 4 );
+				var calls = 0;
+				var limit = 64;
+				var partials = { step: function() {
+					return ++calls == limit ? "done" : step;
+				} };
+				var template = mustacheCompile( "{{>step}}" );
+				expect( template.render( { x: true }, partials ) ).toBeWithCase( "done" );
+				expect( calls ).toBe( 64 );
+				calls = 0;
+				limit = 65;
+				expect( () => template.render( { x: true }, partials ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+				expect( calls ).toBe( 64 );
+			} );
+
 			it( "looks up literal keys in each render's partials using the supplied case sensitivity", () => {
 				var card = mustacheCompile( "{{##user}}{{>Card.bx}}|{{>card.bx}}{{/user}}" );
 				var partials = structNew( "casesensitive" );
