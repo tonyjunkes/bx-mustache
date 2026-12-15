@@ -1,0 +1,74 @@
+class extends="testbox.system.BaseSpec" {
+	function run() {
+		describe( "Named partials", () => {
+			it( "looks up literal keys in each render's partials using the supplied case sensitivity", () => {
+				var card = mustacheCompile( "{{##user}}{{>Card.bx}}|{{>card.bx}}{{/user}}" );
+				var partials = structNew( "casesensitive" );
+				partials[ "Card.bx" ] = "{{title}} {{name}}";
+				var data = { title: "Dr", user: { name: "Ada" } };
+				expect( card.render( data, partials ) ).toBeWithCase( "Dr Ada|" );
+				expect( card.render( data, { "card.bx": "{{name}}" } ) ).toBeWithCase( "Ada|Ada" );
+				expect( card.render( data ) ).toBeWithCase( "|" );
+			} );
+
+			it( "indents nested source lines without indenting value newlines or adding trailing spaces", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var partials = { card: "A#nl##char( 9 )#{{>row}}#nl#", row: "{{name}}#nl#B#nl#" };
+					expect( mustacheRender( "  {{>card}}#nl#Z", { name: "X#nl#Y" }, partials ) )
+						.toBeWithCase( "  A#nl#  #char( 9 )#X#nl#Y#nl#  #char( 9 )#B#nl#Z" );
+				}
+			} );
+
+			it( "calls providers without arguments and propagates application failures on cache hits", () => {
+				var compiled = mustacheCompile( "{{>row}}{{>row}}" );
+				var calls = 0;
+				var row = function() {
+					expect( structCount( arguments ) ).toBe( 0 );
+					if ( ++calls == 3 ) {
+						throw( type = "App.RowFailure", message = "No row" );
+					}
+					return "{{name}}";
+				};
+				expect( compiled.render( { name: "A" }, { row: row } ) ).toBeWithCase( "AA" );
+				expect( () => compiled.render( {}, { row: row } ) ).toThrow( type = "App.RowFailure", message = "No row" );
+				expect( compiled.render( { name: "B" }, { row: row } ) ).toBeWithCase( "BB" );
+				expect( calls ).toBe( 5 );
+			} );
+
+			it( "counts only active partials and rejects excess depth before calling the provider", () => {
+				var renderer = mustache( maxExpansionDepth = 2 );
+				var template = renderer.compile( "{{##items}}{{>row}}{{>row}}{{/items}}" );
+				var data = { items: [ "A", "B", "C" ] };
+				var partials = { row: "{{>cell}}", cell: "{{.}}{{>missing}}" };
+				expect( template.render( data, partials ) ).toBeWithCase( "AABBCC" );
+				partials.missing = () => { throw( type = "App.UnexpectedCall", message = "Reached third expansion" ); };
+				expect( () => template.render( data, partials ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+			} );
+
+			it( "allows 64 active uses of the same partial by default and rejects the 65th", () => {
+				var tree = { children: [] };
+				for ( var i = 2; i <= 64; i++ ) {
+					tree = { children: [ tree ] };
+				}
+				var partials = { node: "x{{##children}}{{>node}}{{/children}}" };
+				expect( mustacheRender( "{{>node}}", tree, partials ) ).toBeWithCase( repeatString( "x", 64 ) );
+				expect( () => mustacheRender( "{{>node}}", { children: [ tree ] }, partials ) )
+					.toThrow( type = "Mustache.ExpansionDepthException" );
+			} );
+
+			it( "reports the innermost partial name and original source positions before indentation", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var partials = { outer: "  {{>Card.bx}}", "Card.bx": () => "X#nl# {{##item}}#nl#  {{/other}}" };
+					try {
+						mustacheRender( "  {{>outer}}", {}, partials );
+						fail( "Accepted mismatched tags in Card.bx" );
+					} catch ( Mustache.SyntaxException e ) {
+						expect( e.message ).toBeWithCase(
+							"Partial 'Card.bx': Unexpected close 'other' at line 3, column 3. Expected 'item' opened at line 2, column 2"
+						);
+					}
+				}
+			} );
+		} );
+	}
+}

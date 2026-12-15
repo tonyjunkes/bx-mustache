@@ -1,6 +1,23 @@
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Compiled template isolation", () => {
+			it( "keeps partial sources and depth local to concurrent renders of one compiled template", () => {
+				var card = mustache( maxExpansionDepth = 1 ).compile( "{{>row}}/{{>row}}" );
+				var names = [];
+				for ( var i = 1; i <= 8; i++ ) {
+					var name = "card_" & createUUID();
+					names.append( name );
+					thread action="run" name=name card=card ordinal=i {
+						var row = "T" & attributes.ordinal & ":{{value}}";
+						thread.outputText = attributes.card.render( { value: attributes.ordinal }, { row: row } );
+					};
+				}
+				thread action="join" name=arrayToList( names ) timeout=10000;
+				for ( var i = 1; i <= names.len(); i++ ) {
+					expect( bxThread[ names[ i ] ].outputText ).toBeWithCase( "T#i#:#i#/T#i#:#i#" );
+				}
+			} );
+
 			it( "renders the same compiled root concurrently with distinct inputs", () => {
 				var greeting = mustacheCompile( "Hello {{name}}! {{{name}}}" );
 				var names = [];

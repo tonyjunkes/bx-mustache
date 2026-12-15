@@ -41,15 +41,20 @@ class {
 		return new CompiledTemplate( ( data, partials ) => execute( root, data, partials ) );
 	}
 
-	private struct function compileRoot( required string source, string openDelimiter = "{{", string closeDelimiter = "}}" ) {
+	private struct function compileRoot(
+		required string source, string openDelimiter = "{{", string closeDelimiter = "}}", numeric indentLength = 0
+	) {
 		return variables.cache.getOrCompile(
 			source, openDelimiter, closeDelimiter,
-			() => variables.compiler.compile( source, openDelimiter, closeDelimiter )
+			() => variables.compiler.compile( source, openDelimiter, closeDelimiter, indentLength )
 		);
 	}
 
 	private string function execute( required struct root, any data, struct partials ) {
-		var state = { output: stringBuilderNew(), contexts: [ arguments.data ] };
+		var state = {
+			output: stringBuilderNew(), contexts: [ arguments.data ],
+			partials: arguments.partials, depth: 0
+		};
 		renderNodes( root.children, state );
 		return state.output.toString();
 	}
@@ -63,10 +68,48 @@ class {
 				state.output.append( node.kind == "raw" ? value : escapeHtml( value ) );
 			} else if ( node.kind == "section" || node.kind == "inverted" ) {
 				renderSection( node, state );
+			} else if ( node.kind == "partial" && left( node.name, 1 ) != "*" ) {
+				renderPartial( node, state );
 			} else {
 				throw( type = "Mustache.UnsupportedTagException", message = "Rendering #node.kind# tags is not implemented yet." );
 			}
 		}
+	}
+
+	private void function renderPartial( required struct node, required struct state ) {
+		if ( !structKeyExists( state.partials, node.name ) ) {
+			return;
+		}
+		enterExpansion( state );
+		try {
+			var partial = state.partials[ node.name ];
+			var source = isCustomFunction( partial ) ? partial() : partial;
+			var root = compilePartial( node.name, source, node.indent );
+			renderNodes( root.children, state );
+		} finally {
+			state.depth--;
+		}
+	}
+
+	private struct function compilePartial( required string name, required string source, required string indent ) {
+		if ( len( indent ) ) {
+			source = reReplace( source, "(?m)^", indent, "all" );
+		}
+		try {
+			return compileRoot( source = source, indentLength = len( indent ) );
+		} catch ( Mustache.SyntaxException e ) {
+			throw( type = "Mustache.SyntaxException", message = "Partial '#name#': #e.message#" );
+		}
+	}
+
+	private void function enterExpansion( required struct state ) {
+		if ( state.depth >= variables.maxExpansionDepth ) {
+			throw(
+				type = "Mustache.ExpansionDepthException",
+				message = "Maximum expansion depth of #variables.maxExpansionDepth# exceeded."
+			);
+		}
+		state.depth++;
 	}
 
 	private void function renderSection( required struct node, required struct state ) {

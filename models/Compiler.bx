@@ -3,10 +3,12 @@ import bxModules.bxMustache.models.Scanner;
 class {
 	variables.scanner = new Scanner();
 
-	struct function compile( required string source, string openDelimiter = "{{", string closeDelimiter = "}}" ) {
+	struct function compile(
+		required string source, string openDelimiter = "{{", string closeDelimiter = "}}", numeric indentLength = 0
+	) {
 		var root = { source: arguments.source, children: [] };
 		var stack = [ root ];
-		for ( var node in variables.scanner.scan( arguments.source, arguments.openDelimiter, arguments.closeDelimiter ) ) {
+		for ( var node in variables.scanner.scan( source, openDelimiter, closeDelimiter, indentLength ) ) {
 			if ( node.kind != "text" ) {
 				validateName( node );
 			}
