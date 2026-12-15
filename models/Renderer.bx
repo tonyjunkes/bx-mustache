@@ -73,28 +73,27 @@ class {
 
 	private void function renderNodes( required array nodes, required struct state ) {
 		// One frame per active ordinary or inverted section, regardless of item count.
-		var sections = [];
+		var frame = null;
 		var index = 1;
 		var count = nodes.len();
 		while ( true ) {
 			if ( index > count ) {
-				if ( !sections.len() ) {
+				if ( isNull( local.frame ) ) {
 					return;
 				}
-				var frame = sections[ sections.len() ];
 				if ( frame.item ) {
-					if ( frame.item < frame.items.len() ) {
+					if ( frame.item < frame.itemCount ) {
 						frame.item++;
-						state.contexts[ state.contexts.len() ] = frame.items[ frame.item ];
+						state.contexts[ frame.contextIndex ] = frame.items[ frame.item ];
 						index = 1;
 						continue;
 					}
 					state.contexts.pop();
 				}
-				sections.pop();
 				nodes = frame.nodes;
 				index = frame.index;
 				count = nodes.len();
+				frame = frame.parent;
 				continue;
 			}
 			var node = nodes[ index++ ];
@@ -118,11 +117,15 @@ class {
 				}
 				var items = sectionItems( value );
 				var inverted = node.kind == "inverted";
-				if ( inverted ? items.len() : !items.len() ) {
+				var itemCount = items.len();
+				if ( inverted ? itemCount : !itemCount ) {
 					continue;
 				}
 				// Inverted sections keep the current context and run just once.
-				sections.append( { nodes: nodes, index: index, items: items, item: inverted ? 0 : 1 } );
+				frame = {
+					parent: local.frame, nodes: nodes, index: index, items: items,
+					item: inverted ? 0 : 1, itemCount: itemCount, contextIndex: state.contexts.len() + 1
+				};
 				if ( !inverted ) {
 					state.contexts.append( items[ 1 ] );
 				}
