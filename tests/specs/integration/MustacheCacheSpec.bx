@@ -26,6 +26,26 @@ class extends="testbox.system.BaseSpec" {
 					.toThrow( type = "Mustache.ConfigurationException", regex = "maxExpansionDepth" );
 			} );
 
+			it( "rejects infinite and undefined limits", () => {
+				for ( var value in [ new java:java.lang.Double( "Infinity" ), new java:java.lang.Double( "NaN" ) ] ) {
+					expect( () => mustache( cacheMaxEntries = value ) )
+						.toThrow( type = "Mustache.ConfigurationException", regex = "cacheMaxEntries" );
+				}
+			} );
+
+			it( "keeps literal lambda output out of the cache", () => {
+				var renderer = mustache( cacheMaxEntries = 3 );
+				var template = renderer.compile( "{{label}}{{##wrap}}x{{/wrap}}" );
+				for ( var i = 1; i <= 5; i++ ) {
+					expect( template.render( { label: () => "a<#i#", wrap: ( body ) => body & i } ) )
+						.toBeWithCase( "a&lt;#i#x#i#" );
+				}
+				expect( renderer.getCacheStats().currentEntries ).toBe( 1 );
+				// Source with tags is still worth caching.
+				template.render( { label: () => "{{name}}", wrap: ( body ) => "" } );
+				expect( renderer.getCacheStats().currentEntries ).toBe( 2 );
+			} );
+
 			it( "reports default cache stats", function(){
 				var stats = variables.renderer.getCacheStats();
 

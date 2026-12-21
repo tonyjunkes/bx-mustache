@@ -64,7 +64,7 @@ writeOutput( " / " & roster.render( { guests: [] } ) );
 [Ada][Grace] / No guests
 ```
 
-Missing names, null, boolean `false`, numeric zero, empty strings and empty arrays select the inverted section. A truthy scalar or struct renders the ordinary section once with that value as the current context. Even `{}`, `"false"`, `"no"` and `"0"` are truthy. Closing the section restores the previous context.
+Missing names, null, boolean `false`, numeric zero of any type, empty strings and empty arrays select the inverted section. A truthy scalar or struct renders the ordinary section once with that value as the current context. Even `{}`, `"false"`, `"no"` and `"0"` are truthy. Closing the section restores the previous context.
 
 ## Load a template from a file
 
@@ -106,6 +106,7 @@ Only the first part of `{{guest.address.city}}` searches the context stack. Once
 | Boolean | `true` or `false` |
 | Missing name, null, broken path or out-of-range index | Empty text |
 | Array, struct or object | Empty text, even with raw tags. Use a section, select a field or format the value first. |
+| Date or query | Empty text. Format dates with `dateTimeFormat()` and convert query rows to an array of structs first. |
 
 On native BoxLang objects, `{{guest.name}}` reads a public field first. If absent, it tries public `getName()` and then `isName()` with no declared parameters, including generated and inherited getters. Private state, arbitrary methods and Java bean lookup are excluded. Getters, lambdas and partial providers can run application code. Pass a struct of selected scalar values to limit what a template can access.
 
@@ -138,7 +139,7 @@ writeOutput( " / " & ticket.render( { name: "Grace" }, { badge: () => "<b>{{name
 Guest: Ada / Guest: <b>Grace</b>
 ```
 
-Partials inherit the surrounding context stack and start with the default `{{` and `}}` delimiters. Lookup respects the struct's case sensitivity. A missing key yields empty text. A provider receives no arguments and runs on every inclusion, even if the returned source is cached. If you pass a BoxLang class instance as `partials`, method names count as missing. Explicit closure and lambda fields still work as providers.
+Partials inherit the surrounding context stack and start with the default `{{` and `}}` delimiters. Lookup respects the struct's case sensitivity. A missing or null entry yields empty text, as does a provider that returns null. A provider receives no arguments and runs on every inclusion, even if the returned source is cached. If you pass a BoxLang class instance as `partials`, method names count as missing. Explicit closure and lambda fields still work as providers.
 
 A standalone partial tag adds its leading spaces and tabs to each line of the partial source. Newlines inside interpolated values keep their original indentation.
 
@@ -253,7 +254,7 @@ To configure the shared renderer used by `mustacheRender()` and `mustacheCompile
 
 Each call to `mustache()` starts with the defaults above, independent of module settings. Both limits must be whole numbers from 1 through 2,147,483,647. The renderer copies their exact values at creation. Settings stay fixed for the renderer's lifetime. Invalid values raise `Mustache.ConfigurationException` with the setting name.
 
-Rendering and compilation share a thread-safe cache per renderer. Keys include the exact source and both starting delimiters, preserving case and line endings. The cache holds compiled syntax only. Data, partials and output belong to each render.
+Rendering and compilation share a thread-safe cache per renderer. Keys include the exact source and both starting delimiters, preserving case and line endings. The cache holds compiled syntax only. Data, partials and output belong to each render. Partial source and lambda results containing tags are templates too, so each distinct one takes an entry. Pass changing values as data to keep them out of the source.
 
 `getCacheStats()` returns a snapshot with `enabled`, `maxEntries`, `currentEntries`, `hits`, `misses` and `evictions`. A failed compilation counts as a miss and leaves existing entries intact. Disabled caches count no lookups. A compiled template skips the root lookup when you render it. `clearCache()` removes entries and resets counters for that renderer.
 

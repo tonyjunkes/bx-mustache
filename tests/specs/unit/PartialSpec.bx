@@ -35,6 +35,22 @@ class extends="testbox.system.BaseSpec" {
 				}
 			} );
 
+			it( "indents only after line feeds, the same line endings standalone tags recognize", () => {
+				for ( var separator in [ char( 13 ), char( 133 ), char( 8232 ) ] ) {
+					expect( mustacheRender( "  {{>card}}", {}, { card: "a#separator#b#char( 10 )#c" } ) )
+						.toBeWithCase( "  a#separator#b#char( 10 )#  c" );
+				}
+			} );
+
+			it( "treats a null entry or a provider returning null as a missing partial", () => {
+				var template = mustacheCompile( "[{{>card}}{{<card}}{{$x}}y{{/x}}{{/card}}]" );
+				expect( template.render( {}, { card: null } ) ).toBeWithCase( "[]" );
+				expect( template.render( {}, { card: () => null } ) ).toBeWithCase( "[]" );
+				// Expansion depth unwinds when nothing renders.
+				expect( mustache( maxExpansionDepth = 1 ).render( "{{>a}}{{>a}}{{>b}}", {}, { a: null, b: "ok" } ) )
+					.toBeWithCase( "ok" );
+			} );
+
 			it( "calls providers without arguments and propagates application failures on cache hits", () => {
 				var compiled = mustacheCompile( "{{>row}}{{>row}}" );
 				var calls = 0;

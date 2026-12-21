@@ -151,7 +151,7 @@ class {
 		}
 		var partial = state.partials[ name ];
 		// A class also satisfies the struct argument type. Its methods aren't providers.
-		if ( isCustomFunction( partial, "udf" ) && isInstanceOf( state.partials, "ortus.boxlang.runtime.runnables.IClassRunnable" ) ) {
+		if ( isCustomFunction( partial, "udf" ) && state.partials instanceof "ortus.boxlang.runtime.runnables.IClassRunnable" ) {
 			return;
 		}
 		enterExpansion( state );
@@ -164,6 +164,10 @@ class {
 				structAppend( state.overrides, inherited, true );
 			}
 			var source = isCustomFunction( partial ) ? partial() : partial;
+			// A present null counts as missing, whether stored or returned.
+			if ( isNull( local.source ) ) {
+				return;
+			}
 			var root = compilePartial( name, source, node.indent );
 			renderNodes( root.children, state );
 		} finally {
@@ -198,24 +202,25 @@ class {
 	}
 
 	// Apply indentation to source so that nested tags see their new positions
-	// and newlines in interpolated values remain untouched.
+	// and newlines in interpolated values remain untouched. The (?d) flag limits
+	// line starts to those after LF, matching the scanner.
 	private array function blockChildren( required struct block, required string indent ) {
 		if ( compare( block.definitionIndent, indent ) == 0 ) {
 			return block.children;
 		}
 		var body = mid( block.source, block.bodyStart, block.bodyLength );
 		if ( len( block.definitionIndent ) ) {
-			body = reReplace( body, "(?m)^" & block.definitionIndent, "", "all" );
+			body = reReplace( body, "(?dm)^" & block.definitionIndent, "", "all" );
 		}
 		if ( len( indent ) ) {
-			body = reReplace( body, "(?m)^", indent, "all" );
+			body = reReplace( body, "(?dm)^", indent, "all" );
 		}
 		return compileRoot( body, block.openDelimiter, block.closeDelimiter ).children;
 	}
 
 	private struct function compilePartial( required string name, required string source, required string indent ) {
 		if ( len( indent ) ) {
-			source = reReplace( source, "(?m)^", indent, "all" );
+			source = reReplace( source, "(?dm)^", indent, "all" );
 		}
 		try {
 			return compileRoot( source = source, indentLength = len( indent ) );
@@ -238,18 +243,25 @@ class {
 		var output = state.output;
 		enterExpansion( state );
 		try {
-			var root;
+			var source;
+			var openDelimiter = "{{";
+			var closeDelimiter = "}}";
 			if ( node.kind == "section" ) {
-				var body = mid( node.source, node.after, node.closeStart - node.after );
-				root = compileRoot( scalarText( callback( body ) ), node.openDelimiter, node.closeDelimiter );
+				source = scalarText( callback( mid( node.source, node.after, node.closeStart - node.after ) ) );
+				openDelimiter = node.openDelimiter;
+				closeDelimiter = node.closeDelimiter;
 			} else {
-				root = compileRoot( scalarText( callback() ) );
+				source = scalarText( callback() );
 			}
+			// Literal results are usually computed values. Caching each one would evict real templates.
+			var nodes = find( openDelimiter, source )
+				? compileRoot( source, openDelimiter, closeDelimiter ).children
+				: [ { kind: "text", text: source } ];
 			// Selectors need the rendered key before the selected expansion starts.
 			if ( node.kind == "variable" || node.keyExists( "selector" ) ) {
 				state.output = stringBuilderNew();
 			}
-			renderNodes( root.children, state );
+			renderNodes( nodes, state );
 			if ( node.keyExists( "selector" ) ) {
 				return state.output.toString();
 			}
@@ -267,13 +279,16 @@ class {
 		if ( isNull( arguments.value ) || value === false || value === 0 || value === "" ) {
 			return [];
 		}
+		// BoxLang arithmetic returns BigDecimal, which never strictly equals 0.
+		if ( ( value instanceof "java.math.BigDecimal" || value instanceof "java.math.BigInteger" ) && value.signum() == 0 ) {
+			return [];
+		}
 		return isArray( value ) ? value : [ value ];
 	}
 
 	private string function scalarText( any value ) {
 		if ( !isNull( arguments.value ) && (
-			isInstanceOf( value, "java.lang.String" ) || isInstanceOf( value, "java.lang.Number" ) ||
-			isInstanceOf( value, "java.lang.Boolean" )
+			value instanceof "java.lang.String" || value instanceof "java.lang.Number" || value instanceof "java.lang.Boolean"
 		) ) {
 			return toString( value );
 		}

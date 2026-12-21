@@ -105,7 +105,7 @@ class {
 	private string function commonIndent( required string body ) {
 		var indent;
 		// Include one content character so that unindented lines count too.
-		for ( var prefix in reMatch( "(?m)^[ \t]*[^ \t\r\n]", body ) ) {
+		for ( var prefix in reMatch( "(?dm)^[ \t]*[^ \t\r\n]", body ) ) {
 			var current = mid( prefix, 1, len( prefix ) - 1 );
 			if ( isNull( local.indent ) ) {
 				indent = current;

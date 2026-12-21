@@ -141,6 +141,15 @@ class extends="testbox.system.BaseSpec" {
 				}
 			} );
 
+			it( "removes only the margin shared by every override line", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var layout = "{{$body}}#nl#{{/body}}#nl#";
+					expect( mustacheRender(
+						"{{<p}}#nl#{{$body}}#nl#      deep#nl#    mid#nl#  edge#nl#{{/body}}#nl#{{/p}}", {}, { p: layout }
+					) ).toBeWithCase( "    deep#nl#  mid#nl#edge#nl#" );
+				}
+			} );
+
 			it( "keeps case-distinct block overrides separate through multiple parents", () => {
 				expect( mustache().render(
 					"{{<parent}}{{$A}}upper{{/A}}{{$a}}lower{{/a}}{{/parent}}", {}, {

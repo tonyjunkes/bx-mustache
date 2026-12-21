@@ -32,6 +32,19 @@ class extends="testbox.system.BaseSpec" {
 				}
 			} );
 
+			it( "treats every numeric zero as falsey, including decimal arithmetic results", () => {
+				var template = mustacheCompile( "{{##value}}yes{{/value}}{{^value}}no{{/value}}" );
+				var zeros = [
+					5.5 - 5.5, 0 * 9.99, javacast( "long", 0 ), javacast( "double", 0 ),
+					new java:java.math.BigDecimal( "0.00" ), new java:java.math.BigInteger( "0" )
+				];
+				for ( var value in zeros ) {
+					expect( template.render( { value: value } ) ).toBeWithCase( "no" );
+				}
+				// Smaller than a double can represent, but still not zero.
+				expect( template.render( { value: new java:java.math.BigDecimal( "1E-400" ) } ) ).toBeWithCase( "yes" );
+			} );
+
 			it( "keeps the current item inside an inverted section", () => {
 				expect( mustache().render( "{{##names}}{{^hidden}}[{{.}}]{{/hidden}}{{/names}}", {
 					names: [ "Ada", "Grace" ], hidden: false

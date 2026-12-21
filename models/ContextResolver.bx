@@ -9,7 +9,7 @@ class {
 		for ( var key in listToArray( name, "." ) ) {
 			while ( true ) {
 				// Native classes also satisfy isStruct(). Keep methods behind the accessor checks.
-				if ( isInstanceOf( value, "ortus.boxlang.runtime.runnables.IClassRunnable" ) ) {
+				if ( value instanceof "ortus.boxlang.runtime.runnables.IClassRunnable" ) {
 					var field = objectMember( value, key );
 					if ( !isNull( field ) ) {
 						value = field.value;
