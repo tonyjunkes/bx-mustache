@@ -31,7 +31,7 @@
     ],
     "dependencies":{},
     "devDependencies":{
-        "testbox":"7.2.2+23"
+        "testbox":"7.3.0"
     },
     "installPaths":{
         "testbox":"testbox/"
@@ -49,6 +49,7 @@
         "GLOSSARY.md"
     ],
     "scripts":{
-        "test":"boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx"
+        "test":"boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx",
+        "coverage":"boxlang cli --bx-home tests/.boxlang --bx-config tests/coverage.json tests/Runner.bx --coverage"
     }
 }

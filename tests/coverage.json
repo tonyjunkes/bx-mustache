@@ -1,0 +1,12 @@
+{
+  "classGenerationDirectory": "${user-dir}/tests/.boxlang/coverage-classes",
+  "codeProfilerEnabled": true,
+  "mappings": {
+    "/bxModules/bxMustache": "${user-dir}"
+  },
+  "modules": {
+    "bxMustache": {
+      "enabled": true
+    }
+  }
+}

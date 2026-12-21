@@ -2,7 +2,7 @@
 
 ## Set up a checkout
 
-Use standalone CommandBox and BoxLang 1.20.1 or newer. From the repository root, install the pinned TestBox 7.2.2+23 development dependency and run the suite.
+Use standalone CommandBox and BoxLang 1.20.1 or newer. From the repository root, install the pinned TestBox 7.3.0 development dependency and run the suite.
 
 ```sh
 box install
@@ -14,6 +14,18 @@ The test script runs the BoxLang CLI with [tests/boxlang.json](tests/boxlang.jso
 [Runner.bx](tests/Runner.bx) loads the checkout directly, verifies the module path and prints the runtime and module versions. The test mapping resolves module imports from the repository root without scanning sibling worktrees. The installed consumer separately checks automatic module discovery.
 
 The pull request and release workflows run the suite and installed checks on BoxLang `1.20.1`, `latest` and `snapshot`. To reproduce a job with a specific BoxLang CLI on your path, run `boxlang --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx`. Calling the CLI directly avoids CommandBox selecting its own runtime.
+
+## Measure code coverage
+
+Run the suite with TestBox's line coverage for `bifs/` and `models/`.
+
+```sh
+box run-script coverage
+```
+
+The runner prints covered and missed lines for each file and writes the same table to `tests/results/coverage/summary.md`. Open `html/index.html` in that directory to browse the source, or load `lcov.info` or `cobertura.xml` into other tools. Pull requests show the table in the job summary and attach the reports as an artifact.
+
+Coverage needs BoxLang's code profiler when each class compiles, so [tests/coverage.json](tests/coverage.json) enables the profiler and keeps those classes apart from the ordinary test classes. Work done before capture starts is not counted. This excludes [ModuleConfig.bx](ModuleConfig.bx), which the installed consumer checks, and marks the `property` lines in two built-in functions as missed. Use missed lines to find untested behavior. Coverage has no required threshold, and an executed line can still lack an assertion.
 
 ## Make a change
 

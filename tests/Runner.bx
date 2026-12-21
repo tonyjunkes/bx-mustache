@@ -10,12 +10,18 @@ class {
 		}
 
 		var directory = server.cli.parsed.options[ "directory" ] ?: "tests.specs";
+		var coverageEnabled = server.cli.parsed.options[ "coverage" ] ?: false;
+		var coverageDir = checkout.getCanonicalPath() & "/tests/results/coverage";
 		var suite = new testbox.system.TestBox(
 			directory = directory,
-			reporter = "console"
+			reporter = "console",
+			options = coverageEnabled ? { coverage: coverageOptions( checkout.getCanonicalPath(), coverageDir ) } : {}
 		);
 		println( suite.run() );
 		var results = suite.getResult();
+		if ( coverageEnabled ) {
+			reportCoverage( results, coverageDir );
+		}
 		// Verify discovery and exact counts across all nine upstream categories.
 		if ( directory == "tests.specs" || directory == "tests.specs.conformance" ) {
 			verifyConformance( results.getBundleStats() );
@@ -24,6 +30,47 @@ class {
 		if ( results.getTotalFail() > 0 || results.getTotalError() > 0 || results.getTotalSpecs() == 0 ) {
 			throw( type = "Mustache.TestFailure", message = "The test suite failed, errored, or discovered no tests." );
 		}
+	}
+
+	private struct function coverageOptions( required string root, required string outputDir ) {
+		return {
+			enabled: true,
+			pathToCapture: root,
+			// The leading slash keeps same-named folders inside testbox/ out of the report.
+			// ModuleConfig.bx runs before TestBox starts capturing. The installed consumer covers it.
+			whitelist: "/bifs/**,/models/**",
+			cobertura: { XMLOutputPath: outputDir & "/cobertura.xml" },
+			lcov: { outputPath: outputDir & "/lcov.info" },
+			browser: { outputDir: outputDir & "/html" }
+		};
+	}
+
+	private function reportCoverage( required any results, required string outputDir ) {
+		// TestBox silently skips coverage when the runtime was started without its profiler.
+		if ( !results.getCoverageEnabled() ) {
+			throw( type = "Mustache.TestFailure", message = "No coverage captured. Start BoxLang with --bx-config tests/coverage.json." );
+		}
+		var data = results.getCoverageData();
+		var summary = [ "| File | Covered | Lines | Missed |", "| --- | ---: | ---: | --- |" ];
+		for ( var file in data.qryData ) {
+			if ( len( file.compileError ) ) {
+				throw( type = "Mustache.TestFailure", message = "Coverage failed for #file.relativeFilePath#: #file.compileError#" );
+			}
+			var missed = structKeyArray( file.lineData ).filter( ( line ) => file.lineData[ line ] == 0 ).sort( "numeric" );
+			summary.append( coverageRow( file.relativeFilePath, file.numCoveredLines, file.numExecutableLines, missed.toList( ", " ) ) );
+		}
+		summary.append( coverageRow( "Total", data.stats.totalCoveredLines, data.stats.totalExecutableLines, "" ) );
+		var report = summary.toList( char( 10 ) ) & char( 10 );
+		fileWrite( outputDir & "/summary.md", report );
+		println( report );
+		println( "Coverage reports: #outputDir#" );
+	}
+
+	private string function coverageRow(
+		required string name, required numeric covered, required numeric executable, required string missed
+	) {
+		var percent = executable ? numberFormat( covered / executable * 100, "0.0" ) : "100.0";
+		return "| #name# | #percent#% | #covered#/#executable# | #missed# |";
 	}
 
 	private function verifyConformance( required array bundles ) {

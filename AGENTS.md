@@ -21,8 +21,9 @@ These rules cover all project-owned files. **Precedence:** if scoped instruction
 
 | Task | Command | Notes |
 | --- | --- | --- |
-| Install development dependencies | `box install` | TestBox 7.2.2+23 is development-only. |
+| Install development dependencies | `box install` | TestBox 7.3.0 is development-only. |
 | Run required validation | `box run-script test` | CommandBox runs the BoxLang CLI with `tests/boxlang.json` and isolated `tests/.boxlang`. For offline runs set `BOXLANG_JAR_PATH` to the installed BoxLang JAR. |
+| Report line coverage | `box run-script coverage` | Covers `bifs/` and `models/`. Writes HTML, LCOV, Cobertura and `summary.md` to `tests/results/coverage`. No threshold. |
 | Run conformance | `box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx --directory=tests.specs.conformance` | Verify 136 core and 58 optional cases across nine bundles. |
 | Check the installed module | `bash tests/consumer/check.sh` | Creates a fresh directory and sets a temporary `BOXLANG_HOME` before installing. Runs Smoke, Readme and all three settings checks. |
 | Compare performance | Follow `docs/2.0-performance.md` for isolated 1.0 and 2.0 runs. | Manual and non-gating. Never add timing assertions to CI. |

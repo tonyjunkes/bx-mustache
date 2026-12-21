@@ -49,6 +49,19 @@ jobs:
       - name: Run TestBox with the matrix runtime
         run: boxlang --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx
 
+      - name: Report code coverage
+        if: matrix.boxlang-version == 'latest'
+        run: |
+          boxlang --bx-home tests/.boxlang --bx-config tests/coverage.json tests/Runner.bx --coverage
+          cat tests/results/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage reports
+        if: matrix.boxlang-version == 'latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: tests/results/coverage
+
       - name: Verify installed consumer and BIFs
         run: bash tests/consumer/check.sh
 
