@@ -1,14 +1,15 @@
 /**
  * The renderer binds the private root once. Data and partials enter only at render time.
+ * It passes its variables scope rather than itself, which keeps execute() out of the public API.
  */
 class {
-	function init( required struct renderer, required struct root ) {
-		final variables.renderer = arguments.renderer;
+	function init( required struct rendererScope, required struct root ) {
+		final variables.rendererScope = arguments.rendererScope;
 		final variables.root = arguments.root;
 		return this;
 	}
 
 	string function render( any data = {}, struct partials = {} ) {
-		return variables.renderer.execute( variables.root, arguments.data, arguments.partials );
+		return variables.rendererScope.execute( variables.root, arguments.data, arguments.partials );
 	}
 }

@@ -158,7 +158,7 @@ writeOutput( " " & page.render( { name: "Ada" }, layouts ) );
 <main>Welcome</main> <main>Hello, Ada!</main>
 ```
 
-Parents follow the same lookup, provider, delimiter and indentation rules as partials. Only direct child blocks of a parent tag supply overrides. Block names are case-sensitive. Across nested layouts the outermost caller wins. Each override uses the context at the block's location and the delimiters at its definition. Multiline overrides replace their common indentation with the layout block's indentation.
+Parents follow the same lookup, provider, delimiter and indentation rules as partials. Only direct child blocks of a parent tag supply overrides. Block names are case-sensitive. When a layout extends another layout, the outermost caller wins. An override applies to the layout it was passed to. If its content uses another parent, that parent takes its own arguments. Each override uses the context at the block's location and the delimiters at its definition. Multiline overrides replace their common indentation with the layout block's indentation.
 
 ### Select templates with dynamic names
 
@@ -195,7 +195,7 @@ Hello, Ada! <strong>BoxCon</strong>
 ```
 
 - An **interpolation lambda** receives no arguments. Its result uses the default delimiters. The outer tag then applies HTML escaping unless you use triple braces or an ampersand.
-- A **section lambda** receives just the original text between the tags, including whitespace and line endings. Here `body` is the string `{{title}}`. The result uses the delimiters active when the section opened.
+- A **section lambda** receives just the original text between the tags, including whitespace and line endings. In a partial or override moved to a new margin, the text includes the new indentation. Here `body` is the string `{{title}}`. The result uses the delimiters active when the section opened.
 - An inverted section treats a function as truthy and skips it without calling it.
 
 ## Comments, delimiters and whitespace
@@ -254,7 +254,7 @@ To configure the shared renderer used by `mustacheRender()` and `mustacheCompile
 
 Each call to `mustache()` starts with the defaults above, independent of module settings. Both limits must be whole numbers from 1 through 2,147,483,647. The renderer copies their exact values at creation. Settings stay fixed for the renderer's lifetime. Invalid values raise `Mustache.ConfigurationException` with the setting name.
 
-Rendering and compilation share a thread-safe cache per renderer. Keys include the exact source and both starting delimiters, preserving case and line endings. The cache holds compiled syntax only. Data, partials and output belong to each render. Partial source and lambda results containing tags are templates too, so each distinct one takes an entry. Pass changing values as data to keep them out of the source.
+Rendering and compilation share a thread-safe cache per renderer. Cached templates keep rendering while another source compiles. Keys include the exact source and both starting delimiters, preserving case and line endings. The cache holds compiled syntax only. Data, partials and output belong to each render. Partial source and lambda results containing tags are templates too, so each distinct one takes an entry. Pass changing values as data to keep them out of the source.
 
 `getCacheStats()` returns a snapshot with `enabled`, `maxEntries`, `currentEntries`, `hits`, `misses` and `evictions`. A failed compilation counts as a miss and leaves existing entries intact. Disabled caches count no lookups. A compiled template skips the root lookup when you render it. `clearCache()` removes entries and resets counters for that renderer.
 

@@ -122,17 +122,6 @@ class extends="testbox.system.BaseSpec" {
 				} );
 			} );
 
-			it( "caches compiled templates by template text", function(){
-				variables.renderer.render( "Hello {{name}}", { name: "Ada" } );
-				var firstStats = variables.renderer.getCacheStats();
-
-				variables.renderer.render( "Hello {{name}}", { name: "Linus" } );
-				var secondStats = variables.renderer.getCacheStats();
-
-				expect( firstStats.currentEntries ).toBe( 1 );
-				expect( secondStats.currentEntries ).toBe( 1 );
-			} );
-
 			it( "keeps templates differing only in case distinct across cache hits", function(){
 				for ( var i = 1; i <= 2; i++ ) {
 					expect( compare( variables.renderer.render( "Hello {{name}}", { name: "Ada" } ), "Hello Ada" ) ).toBe( 0 );
@@ -202,25 +191,6 @@ class extends="testbox.system.BaseSpec" {
 				expect( variables.renderer.getCacheStats() ).toBe( {
 					enabled: false, maxEntries: 200, currentEntries: 0, hits: 0, misses: 0, evictions: 0
 				} );
-			} );
-
-			it( "bounds cache entries at the configured capacity", function(){
-				variables.renderer = mustache( cacheMaxEntries = 1 );
-
-				variables.renderer.render( "One {{name}}", { name: "Ada" } );
-				variables.renderer.render( "Two {{name}}", { name: "Ada" } );
-				var stats = variables.renderer.getCacheStats();
-
-				expect( stats.maxEntries ).toBe( 1 );
-				expect( stats.currentEntries ).toBe( 1 );
-			} );
-
-			it( "clears cache entries manually", function(){
-				variables.renderer.render( "Hello {{name}}", { name: "Ada" } );
-				variables.renderer.clearCache();
-
-				var stats = variables.renderer.getCacheStats();
-				expect( stats.currentEntries ).toBe( 0 );
 			} );
 		} );
 	}

@@ -1,3 +1,4 @@
+import bxModules.bxMustache.models.TemplateCache;
 import java:java.util.concurrent.TimeUnit;
 
 class extends="testbox.system.BaseSpec" {
@@ -43,8 +44,66 @@ class extends="testbox.system.BaseSpec" {
 				for ( var i = 1; i <= names.len(); i++ ) {
 					expect( bxThread[ names[ i ] ].result ).toBeWithCase( "N&amp;#i#|P#i#.1:N&#i#|P#i#.2:N&#i#|N&amp;#i#" );
 				}
-				expect( renderer.getCacheStats().currentEntries ).toBeLTE( 2 );
+				expect( renderer.getCacheStats().currentEntries ).toBe( 2 );
 				expect( compiled.render( { name: "after" }, { part: "ok" } ) ).toBeWithCase( "after|ok|ok|after" );
+			} );
+
+			it( "serves cached templates while another source compiles", () => {
+				var cache = new TemplateCache( true, 2 );
+				var input = ( source ) => { return { source: source, openDelimiter: "{{", closeDelimiter: "}}" }; };
+				var compiling = new java:java.util.concurrent.CountDownLatch( 1 );
+				var resume = new java:java.util.concurrent.CountDownLatch( 1 );
+				cache.getOrCompile( input( "warm" ), () => { return { id: "warm" }; } );
+				var name = "slow_" & createUUID();
+				thread action="run" name=name cache=cache input=input( "slow" ) compiling=compiling resume=resume {
+					var compiling = attributes.compiling;
+					var resume = attributes.resume;
+					thread.root = attributes.cache.getOrCompile( attributes.input, () => {
+						compiling.countDown();
+						return { id: resume.await( 15, TimeUnit.SECONDS ) ? "slow" : "timed out" };
+					} );
+				}
+				try {
+					expect( compiling.await( 10, TimeUnit.SECONDS ) ).toBeTrue( "Compilation did not start" );
+					// These would wait for the slow compilation if it held the cache lock.
+					expect( cache.getOrCompile( input( "warm" ), () => { return { id: "recompiled" }; } ).id ).toBe( "warm" );
+					expect( cache.stats().hits ).toBe( 1 );
+				} finally {
+					resume.countDown();
+					thread action="join" name=name timeout=15000;
+				}
+				expect( bxThread[ name ].root.id ).toBe( "slow" );
+				expect( cache.stats().currentEntries ).toBe( 2 );
+			} );
+
+			it( "stays consistent while threads render, clear and read statistics", () => {
+				var renderer = mustache( cacheMaxEntries = 3 );
+				var names = [];
+				var start = new java:java.util.concurrent.CyclicBarrier( 8 );
+				for ( var i = 1; i <= 8; i++ ) {
+					var name = "stress_" & createUUID();
+					names.append( name );
+					thread action="run" name=name renderer=renderer start=start ordinal=i {
+						attributes.start.await( 10, TimeUnit.SECONDS );
+						for ( var j = 1; j <= 300; j++ ) {
+							if ( attributes.ordinal == 1 ) {
+								attributes.renderer.clearCache();
+							}
+							var id = j % 6;
+							if ( compare( attributes.renderer.render( "T#id# {{name}}", { name: attributes.ordinal } ), "T#id# #attributes.ordinal#" ) != 0 ) {
+								throw( message = "Wrong output" );
+							}
+							if ( attributes.renderer.getCacheStats().currentEntries > 3 ) {
+								throw( message = "Cache exceeded its limit" );
+							}
+						}
+						thread.completed = true;
+					}
+				}
+				thread action="join" name=arrayToList( names ) timeout=30000;
+				for ( var name in names ) {
+					expect( bxThread[ name ].completed ?: false ).toBeTrue( bxThread[ name ].error.message ?: "Thread did not finish" );
+				}
 			} );
 
 			it( "compiles a shared cold source once and renders each caller's own data", () => {

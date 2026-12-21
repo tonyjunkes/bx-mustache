@@ -38,7 +38,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "rejects malformed dotted names, embedded whitespace and explicit calls at the tag location", () => {
-				for ( var name in [ "user..name", ".user", "user.", "full name", "user#char( 9 )#name", "user.greet()" ] ) {
+				for ( var name in [ "user..name", ".user", "user.", "full name", "user#char( 9 )#name", "user#char( 8195 )#name", "user.greet()" ] ) {
 					expectSyntaxError( "a#char( 10 )#  {{ #name# }}", "Invalid tag name '#name#' at line 2, column 3" );
 				}
 			} );
@@ -50,6 +50,11 @@ class extends="testbox.system.BaseSpec" {
 						expectSyntaxError( prefix & opening & "name", "Unclosed tag 'name' at line 3, column 3" );
 					}
 				}
+			} );
+
+			it( "quotes only the start of an unterminated tag", () => {
+				expectSyntaxError( "Hi {{name#char( 10 )##repeatString( "secret ", 1000 )#", "Unclosed tag 'name' at line 1, column 4" );
+				expectSyntaxError( "{{" & repeatString( "x", 1000 ), "Unclosed tag '#repeatString( "x", 40 )#' at line 1, column 1" );
 			} );
 
 			it( "matches the innermost opening name exactly and reports both locations", () => {

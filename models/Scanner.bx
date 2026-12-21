@@ -103,7 +103,7 @@ class {
 		if ( !end ) {
 			throw(
 				type = "Mustache.SyntaxException",
-				message = "Unclosed tag '#trim( mid( source, contentStart ) )#' at line #line#, column #column#"
+				message = "Unclosed tag '#excerpt( source, contentStart )#' at line #line#, column #column#"
 			);
 		}
 		var name = trim( mid( source, contentStart, end - contentStart ) );
@@ -118,6 +118,12 @@ class {
 			openDelimiter: openDelimiter, closeDelimiter: closeDelimiter,
 			line: line, column: column, start: start, after: end + len( closing )
 		};
+	}
+
+	// Without a closing delimiter the tag runs to the end of the source. Quote only the start of its first line.
+	private string function excerpt( required string source, required numeric start ) {
+		var line = reMatch( "[^\r\n]+", trim( mid( source, start, 80 ) ) );
+		return line.len() ? trim( left( line[ 1 ], 40 ) ) : "";
 	}
 
 	// Return the first offset after one line ending (or EOF), or zero for inline text.

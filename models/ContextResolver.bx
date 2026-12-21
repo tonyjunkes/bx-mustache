@@ -48,7 +48,12 @@ class {
 				continue;
 			}
 			var candidate = data[ method ];
-			if ( isCustomFunction( candidate, "udf" ) && arrayLen( getMetadata( candidate ).parameters ) == 0 ) {
+			if ( !isCustomFunction( candidate, "udf" ) ) {
+				continue;
+			}
+			var metadata = getMetadata( candidate );
+			// Package methods are visible here, so check for public access explicitly.
+			if ( listFindNoCase( "public,remote", metadata.access ) && arrayLen( metadata.parameters ) == 0 ) {
 				return { value: invoke( data, method, {} ) };
 			}
 		}

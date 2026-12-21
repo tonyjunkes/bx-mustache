@@ -35,7 +35,7 @@ class extends="testbox.system.BaseSpec" {
 			it( "keeps private state and runtime implementation members out of lookup", () => {
 				var renderer = mustache();
 				var person = new GeneratedAccessorFixture();
-				for ( var name in [ "token", "hidden", "secret", "getSecret", "variablesScope.token", "getVariablesScope", "class", "$bx" ] ) {
+				for ( var name in [ "token", "hidden", "secret", "getSecret", "internal", "getInternal", "variablesScope.token", "getVariablesScope", "class", "$bx" ] ) {
 					expect( renderer.render( "[{{person.#name#}}]", { person: person } ) ).toBeWithCase( "[]" );
 				}
 				expect( person.calls ).toBe( 0 );
@@ -46,6 +46,12 @@ class extends="testbox.system.BaseSpec" {
 				expect( mustache().render( "{{person.required}}|{{person.optional}}|{{person.absent}}", { person: person } ) )
 					.toBeWithCase( "||" );
 				expect( person.calls ).toBe( 0 );
+			} );
+
+			it( "does not treat a closure stored under a getter's name as an accessor", () => {
+				var person = new GeneratedAccessorFixture();
+				person.getExtra = () => "closure";
+				expect( mustacheRender( "[{{person.extra}}]", { person: person } ) ).toBeWithCase( "[]" );
 			} );
 
 			it( "propagates errors from public getters", () => {

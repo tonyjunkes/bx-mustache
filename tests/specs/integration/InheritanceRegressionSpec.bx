@@ -141,6 +141,64 @@ class extends="testbox.system.BaseSpec" {
 				}
 			} );
 
+			it( "passes explicit arguments to a parent nested inside an override", () => {
+				var partials = {
+					page: "<h1>{{$title}}{{/title}}</h1>{{$body}}{{/body}}",
+					card: "<h2>{{$title}}Untitled{{/title}}</h2>"
+				};
+				var callPage = ( body ) => "{{<page}}{{$title}}Site{{/title}}{{$body}}" & body & "{{/body}}{{/page}}";
+				expect( mustacheRender( callPage( "{{<card}}{{$title}}Card{{/title}}{{/card}}" ), {}, partials ) )
+					.toBeWithCase( "<h1>Site</h1><h2>Card</h2>" );
+				// A block in the argument belongs to the calling template, not to page.
+				expect( mustacheRender( callPage( "{{<card}}{{/card}}{{$title}}Own{{/title}}" ), {}, partials ) )
+					.toBeWithCase( "<h1>Site</h1><h2>Untitled</h2>Own" );
+				// A caller further out can still override a block inside a layout's argument.
+				partials.site = callPage( "{{$footer}}none{{/footer}}" );
+				expect( mustacheRender( "{{<site}}{{$footer}}Bye{{/footer}}{{/site}}", {}, partials ) )
+					.toBeWithCase( "<h1>Site</h1>Bye" );
+			} );
+
+			it( "keeps deeply nested blocks off the call stack", () => {
+				var names = [ "a", "b", "c", "d", "e", "f" ];
+				var open = names.map( ( name ) => "{{$" & name & "}}" ).toList( "" );
+				var close = names.reverse().map( ( name ) => "{{/" & name & "}}" ).toList( "" );
+				var calls = 0;
+				var limit = 64;
+				var partials = { p: function() { return ++calls == limit ? "done" : open & "{{>p}}" & close; } };
+				expect( mustacheRender( "{{>p}}", {}, partials ) ).toBeWithCase( "done" );
+				calls = 0;
+				limit = 65;
+				expect( () => mustacheRender( "{{>p}}", {}, partials ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+				var nested = repeatString( "{{$x}}", 1000 ) & "deep" & repeatString( "{{/x}}", 1000 );
+				expect( mustacheRender( nested ) ).toBeWithCase( "deep" );
+			} );
+
+			it( "keeps the layout's line ending when an override ends in a value with a newline", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					for ( var tag in [ "{{v}}", "{{{v}}}" ] ) {
+						expect( mustacheRender( "{{<p}}{{$x}}#tag#{{/x}}{{/p}}", { v: "q#nl#" }, { p: "[#nl#{{$x}}{{/x}}#nl#]" } ) )
+							.toBeWithCase( "[#nl#q#nl##nl#]" );
+					}
+				}
+			} );
+
+			it( "drops the layout's line when an override renders nothing", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					expect( mustacheRender( "{{<p}}{{$x}}{{/x}}{{/p}}|", {}, { p: "  {{$x}}def{{/x}}#nl#Z" } ) ).toBeWithCase( "Z|" );
+				}
+			} );
+
+			it( "treats only LF as a line start when moving an override's margin", () => {
+				for ( var separator in [ char( 13 ), char( 133 ), char( 8232 ) ] ) {
+					var body = "{{$x}}#char( 10 )#  a#separator#  b#char( 10 )#  c#char( 10 )#{{/x}}";
+					expect( mustacheRender( "{{<p}}#body#{{/p}}", {}, { p: "    {{$x}}{{/x}}" } ) )
+						.toBeWithCase( "    a#separator#  b#char( 10 )#    c#char( 10 )#" );
+					// An unindented continuation after another separator doesn't cancel the margin.
+					expect( mustacheRender( "{{<p}}{{$x}}#char( 10 )#  a#separator#b#char( 10 )#{{/x}}{{/p}}", {}, { p: "{{$x}}{{/x}}" } ) )
+						.toBeWithCase( "a#separator#b#char( 10 )#" );
+				}
+			} );
+
 			it( "removes only the margin shared by every override line", () => {
 				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					var layout = "{{$body}}#nl#{{/body}}#nl#";
