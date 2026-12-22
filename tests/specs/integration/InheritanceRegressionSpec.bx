@@ -182,6 +182,39 @@ class extends="testbox.system.BaseSpec" {
 				}
 			} );
 
+			it( "traces an override's final newline to a value or its source through nested tags", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var data = {
+						v: "q#nl#", show: true, items: [ "a", "b#nl#" ], none: "", source: "s#nl#",
+						text: () => "q#nl#", wrapped: ( body ) => body, choose: () => "{{pick}}", pick: "row"
+					};
+					var partials = {
+						p: "[#nl#{{$x}}{{/x}}#nl#]", row: "{{v}}", line: "s#nl#", inner: "{{$y}}{{/y}}"
+					};
+					var callLayout = ( body ) => mustacheRender( "{{<p}}{{$x}}" & body & "{{/x}}{{/p}}", data, partials );
+					for ( var body in [
+						"{{##show}}{{v}}{{/show}}", "{{##show}}{{##show}}{{{v}}}{{/show}}{{/show}}", "{{^none}}{{v}}{{/none}}",
+						"{{v}}{{none}}", "{{v}}{{! note }}", "{{>row}}", "{{>*choose}}", "{{$z}}{{v}}{{/z}}",
+						"{{<inner}}{{$y}}{{v}}{{/y}}{{/inner}}", "{{text}}", "{{{text}}}", "{{##wrapped}}{{v}}{{/wrapped}}"
+					] ) {
+						expect( callLayout( body ) ).toBeWithCase( "[#nl#q#nl##nl#]", body );
+					}
+					expect( callLayout( "{{##items}}{{.}}{{/items}}" ) ).toBeWithCase( "[#nl#ab#nl##nl#]" );
+					// A newline written in template source still replaces the layout's.
+					for ( var body in [ "{{##show}}s#nl#{{/show}}", "{{>line}}", "s#nl#{{none}}", "{{##wrapped}}s#nl#{{/wrapped}}" ] ) {
+						expect( callLayout( body ) ).toBeWithCase( "[#nl#s#nl#]", body );
+					}
+				}
+			} );
+
+			it( "keeps value positions separate while a lambda renders to its own buffer", () => {
+				var nl = char( 10 );
+				var data = { v: "1234567", name: () => "{{<p}}{{$x}}abcdef#nl#{{/x}}{{/p}}" };
+				// The nested override ends at the same offset as the value before the lambda.
+				expect( mustacheRender( "{{v}}{{name}}", data, { p: "{{$x}}{{/x}}#nl#|" } ) )
+					.toBeWithCase( "1234567abcdef#nl#|" );
+			} );
+
 			it( "drops the layout's line when an override renders nothing", () => {
 				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					expect( mustacheRender( "{{<p}}{{$x}}{{/x}}{{/p}}|", {}, { p: "  {{$x}}def{{/x}}#nl#Z" } ) ).toBeWithCase( "Z|" );

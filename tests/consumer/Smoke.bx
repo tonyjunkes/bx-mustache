@@ -57,6 +57,9 @@ class {
 			wrap: ( text ) => "<b>" & text & "</b>"
 		} ), "Hello <b>Ada</b>" );
 
+		var day = createObject( "java", "java.time.LocalDate" ).of( 2026, 12, 21 );
+		check( mustacheRender( "{{day}}", { day: day } ), "2026-12-21" );
+
 		var renderer = mustache( cacheEnabled = false, cacheMaxEntries = 1, maxExpansionDepth = 2 );
 		try {
 			mustache( cacheMaxEntries = 1.0000000000000001 );
@@ -69,6 +72,10 @@ class {
 			renderer.render( "{{>a}}", {}, { a: "{{>a}}" } );
 			throw( message = "Recursive partial exceeded the configured expansion depth." );
 		} catch ( Mustache.ExpansionDepthException expected ) {}
+		try {
+			renderer.render( "{{>a}}", {}, { a: [ "x" ] } );
+			throw( message = "Accepted an array as partial source." );
+		} catch ( Mustache.PartialException expected ) {}
 		try {
 			mustacheCompile( "{{##items}}{{/Items}}" );
 			throw( message = "Compilation accepted mismatched names." );

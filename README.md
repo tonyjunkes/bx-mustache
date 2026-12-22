@@ -106,7 +106,9 @@ Only the first part of `{{guest.address.city}}` searches the context stack. Once
 | Boolean | `true` or `false` |
 | Missing name, null, broken path or out-of-range index | Empty text |
 | Array, struct or object | Empty text, even with raw tags. Use a section, select a field or format the value first. |
-| Date or query | Empty text. Format dates with `dateTimeFormat()` and convert query rows to an array of structs first. |
+| Date | ISO 8601 text such as `2026-12-21T09:05:00-05:00`. Use `dateTimeFormat()` first for display. `java.time` values keep their own precision, so a `LocalDate` gives `2026-12-21`. |
+| Java UUID | Its standard text |
+| Query | Empty text. Convert the rows to an array of structs first. |
 
 On native BoxLang objects, `{{guest.name}}` reads a public field first. If absent, it tries public `getName()` and then `isName()` with no declared parameters, including generated and inherited getters. Private state, arbitrary methods and Java bean lookup are excluded. Getters, lambdas and partial providers can run application code. Pass a struct of selected scalar values to limit what a template can access.
 
@@ -274,7 +276,7 @@ try {
 Unexpected close 'Guests' at line 1, column 12. Expected 'guests' opened at line 1, column 1
 ```
 
-`Mustache.SyntaxException` reports one-based lines and columns for both LF and CRLF. Templates supplied by partials, parents or lambdas are checked when encountered during rendering. Partial and parent errors include the template name. Exceptions from getters, providers and lambdas propagate to the caller.
+`Mustache.SyntaxException` reports one-based lines and columns for both LF and CRLF. Templates supplied by partials, parents or lambdas are checked when encountered during rendering. Partial and parent errors include the template name. A partial or provider result that can't be used as text, such as an array or struct, raises `Mustache.PartialException` with the name. Exceptions from getters, providers and lambdas propagate to the caller.
 
 Recursive partials can render a finite tree. Here each child becomes the current context. Give leaf nodes an empty `children` array so lookup stops there.
 
@@ -305,6 +307,7 @@ The package name `bx-mustache` and module name `bxMustache` stay the same. Revie
 | `configureCache()` | Create a renderer with the desired settings. Pass positive integer limits. Use `clearCache()` to discard entries. |
 | `{{/#guests}}` in a template file | Close with `{{/guests}}`. Match the opening name's case. |
 | Java bean lookup, implicit method calls or automatic JSON output | Prepare a struct of display values, pass an explicit lambda or serialize complex values yourself. |
+| Dates printed as `{ts '2026-12-21 09:05:00'}` | Dates print as ISO 8601, such as `2026-12-21T09:05:00-05:00`. Format display dates with `dateTimeFormat()`. |
 | Context argument to an interpolation lambda or render callback in a section lambda | Capture application data in a closure. Take no arguments for interpolation or just the raw body for a section. Return template source. |
 
 See the [contributor guide](https://github.com/tonyjunkes/bx-mustache/blob/main/CONTRIBUTING.md) for development, testing and release instructions.

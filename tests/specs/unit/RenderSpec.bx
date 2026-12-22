@@ -63,6 +63,42 @@ class extends="testbox.system.BaseSpec" {
 				expect( output ).toBeWithCase( "&amp;&lt;&gt;&quot;&##x27;" );
 			} );
 
+			it( "renders dates and times as ISO 8601 text and UUIDs as their standard text", () => {
+				var epoch = createObject( "java", "java.time.Instant" ).ofEpochSecond( 0 );
+				var tokyo = createObject( "java", "java.time.ZoneId" ).of( "Asia/Tokyo" );
+				var id = "b0f4bce3-a320-4388-8ec0-9b558d57f365";
+				// getTimezone() returns names such as "ET" that setTimezone() rejects.
+				var timezone = createObject( "java", "java.time.ZoneId" ).systemDefault().getId();
+				var locale = getLocale();
+				setTimezone( "America/New_York" );
+				try {
+					for ( var name in [ "en_US", "ar_EG" ] ) {
+						setLocale( name );
+						for ( var item in [
+							[ createDateTime( 2026, 12, 21, 9, 5, 0 ), "2026-12-21T09:05:00-05:00" ],
+							[ createDateTime( 2026, 7, 1, 21, 5, 9, 123 ), "2026-07-01T21:05:09-04:00" ],
+							[ createDate( 2026, 12, 21 ), "2026-12-21T00:00:00-05:00" ],
+							[ new java.util.Date( 0 ), "1969-12-31T19:00:00-05:00" ],
+							[ new java:java.sql.Timestamp( 0 ), "1969-12-31T19:00:00-05:00" ],
+							[ createObject( "java", "java.sql.Date" ).valueOf( "2026-12-21" ), "2026-12-21" ],
+							[ createObject( "java", "java.sql.Time" ).valueOf( "09:05:00" ), "09:05:00" ],
+							[ createObject( "java", "java.time.LocalDate" ).of( 2026, 12, 21 ), "2026-12-21" ],
+							[ createObject( "java", "java.time.LocalDateTime" ).of( 2026, 12, 21, 9, 5 ), "2026-12-21T09:05" ],
+							[ epoch, "1970-01-01T00:00:00Z" ],
+							[ epoch.atZone( tokyo ), "1970-01-01T09:00+09:00" ],
+							[ epoch.atZone( tokyo ).toOffsetDateTime(), "1970-01-01T09:00+09:00" ],
+							[ createObject( "java", "java.util.UUID" ).fromString( id ), id ]
+						] ) {
+							expect( mustacheRender( "{{v}}|{{{v}}}|{{##v}}{{.}}{{/v}}", { v: item[ 1 ] } ) )
+								.toBeWithCase( item[ 2 ] & "|" & item[ 2 ] & "|" & item[ 2 ] );
+						}
+					}
+				} finally {
+					setTimezone( timezone );
+					setLocale( locale );
+				}
+			} );
+
 			it( "renders dotted paths and numeric array indexes", function(){
 				var output = variables.renderer.render(
 					"{{user.name}}|{{users.2.name}}",

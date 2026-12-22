@@ -18,7 +18,7 @@ class extends="testbox.system.BaseSpec" {
 				expect( template.render( false ) ).toBeWithCase( "false|false|false" );
 				expect( template.render( "NO" ) ).toBeWithCase( "NO|NO|NO" );
 				expect( template.render( 0 ) ).toBeWithCase( "0|0|0" );
-				for ( var data in [ null, [ 1 ], { name: "Ada" }, new DynamicLookupFixture(), new java.util.Date( 0 ) ] ) {
+				for ( var data in [ null, [ 1 ], { name: "Ada" }, new DynamicLookupFixture(), queryNew( "id", "integer", [ [ 1 ] ] ) ] ) {
 					expect( template.render( data ) ).toBeWithCase( "||" );
 				}
 			} );

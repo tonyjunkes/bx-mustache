@@ -51,6 +51,18 @@ class extends="testbox.system.BaseSpec" {
 					.toBeWithCase( "ok" );
 			} );
 
+			it( "names the partial when its source or provider result isn't text", () => {
+				for ( var source in [ [ "x" ], { a: "x" }, queryNew( "id" ), () => [ "x" ], () => { return { a: "x" }; }, () => () => "x" ] ) {
+					for ( var template in [ "{{>card}}", "  {{>card}}", "{{>*pick}}", "{{<card}}{{/card}}" ] ) {
+						expect( () => mustacheRender( template, { pick: "card" }, { card: source } ) ).toThrow(
+							type = "Mustache.PartialException",
+							message = "Partial 'card' must be a string or a function that returns one."
+						);
+					}
+				}
+				expect( mustacheRender( "{{>count}}|  {{>flag}}", {}, { count: 5, flag: () => true } ) ).toBeWithCase( "5|  true" );
+			} );
+
 			it( "calls providers without arguments and propagates application failures on cache hits", () => {
 				var compiled = mustacheCompile( "{{>row}}{{>row}}" );
 				var calls = 0;
