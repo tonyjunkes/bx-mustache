@@ -1,0 +1,12 @@
+@BoxBIF( "mustacheCompile" )
+class {
+	property name="moduleRecord";
+
+	/**
+	 * Compile a reusable template with the module's shared renderer.
+	 * @template Mustache source text.
+	 */
+	function invoke( required string template ) {
+		return variables.moduleRecord.moduleConfig.getBxClass().getRenderer().compile( arguments.template );
+	}
+}

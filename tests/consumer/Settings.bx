@@ -1,41 +1,60 @@
-import java.lang.System;
-
-/**
- * Run in a fresh runtime for each configuration. Reflection is confined to this
- * test so cache settings and alias identity can be checked without a public debug API.
- */
+/** Run in a fresh process with each consumer configuration. */
 class {
 	function main() {
+		var settings = getModuleInfo( "bxMustache" ).settings;
 		var expectedEnabled = getSystemSetting( "MUSTACHE_EXPECT_CACHE_ENABLED", "true" );
 		var expectedMaxEntries = val( getSystemSetting( "MUSTACHE_EXPECT_CACHE_MAX_ENTRIES", "200" ) );
-		var renderer = rendererFor( "mustacheRender" );
-		var aliasRenderer = rendererFor( "renderMustache" );
-		if ( System::identityHashCode( renderer ) != System::identityHashCode( aliasRenderer ) ) {
-			throw( message = "Render BIF aliases do not share a renderer." );
+		var expectedDepth = val( getSystemSetting( "MUSTACHE_EXPECT_MAX_EXPANSION_DEPTH", "64" ) );
+		if ( settings.cacheEnabled != expectedEnabled || settings.cacheMaxEntries != expectedMaxEntries || settings.maxExpansionDepth != expectedDepth ) {
+			throw( message = "Unexpected module settings: #jsonSerialize( settings )#" );
+		}
+		var greeting = mustacheCompile( "Hello {{name}}!" );
+		if ( compare( greeting.render( { name: "Ada" } ), "Hello Ada!" ) != 0 ||
+			compare( mustacheRender( "Hello {{name}}!", { name: "Grace" } ), "Hello Grace!" ) != 0 ) {
+			throw( message = "Global operations failed with these settings." );
 		}
 
-		mustacheRender( "first" );
-		renderMustache( "second" );
-		mustacheRender( "third" );
-		var stats = renderer.getCacheStats();
-		if ( stats.enabled != expectedEnabled || stats.maxEntries != expectedMaxEntries ) {
-			throw( message = "Module cache settings were not applied: #jsonSerialize( stats )#" );
-		}
-		var expectedEntries = expectedEnabled ? min( 3, expectedMaxEntries ) : 0;
-		if ( stats.currentEntries != expectedEntries ) {
-			throw( message = "Shared cache did not honor its enabled state or capacity." );
+		// Inspect the renderer registered by the installed module, without adding a global stats BIF.
+		var record = getBoxRuntime().getModuleService().getModuleRecord( "bxMustache" );
+		var shared = record.moduleConfig.getBxClass().getRenderer();
+		var stats = shared.getCacheStats();
+		var expectedCount = expectedEnabled ? 1 : 0;
+		if ( stats.enabled != expectedEnabled || stats.maxEntries != expectedMaxEntries ||
+			stats.currentEntries != expectedCount || stats.hits != expectedCount || stats.misses != expectedCount ) {
+			throw( message = "Unexpected global cache after compile and render: #jsonSerialize( stats )#" );
 		}
 
-		var isolated = mustache();
-		if ( !isolated.getCacheStats().enabled || isolated.getCacheStats().maxEntries != 200 ) {
-			throw( message = "Module settings leaked into an isolated renderer." );
+		var independent = mustache();
+		independent.render( "Hello {{name}}!" );
+		independent.compile( "second" );
+		independent.compile( "third" );
+		var localStats = independent.getCacheStats();
+		if ( !localStats.enabled || localStats.maxEntries != 200 || localStats.currentEntries != 3 ||
+			shared.getCacheStats().currentEntries != expectedCount ) {
+			throw( message = "Factory defaults or isolation failed: #jsonSerialize( localStats )#" );
 		}
-		writeOutput( "bx-mustache module settings passed" );
-	}
-
-	private any function rendererFor( required string bifName ) {
-		var target = getBoxRuntime().getFunctionService().getGlobalFunction( arguments.bifName ).getBIF().getTarget();
-		var scope = target.$bx.$class.getMethod( "getVariablesScope" ).invoke( target, [] );
-		return scope.renderer;
+		if ( expectedEnabled && expectedMaxEntries == 2 ) {
+			mustacheRender( "second" );
+			mustacheCompile( "third" );
+			stats = shared.getCacheStats();
+			if ( stats.currentEntries != 2 || stats.evictions != 1 ) {
+				throw( message = "Global cache did not enforce its configured limit." );
+			}
+		}
+		if ( expectedDepth == 1 ) {
+			var partials = { a: "{{>b}}", b: "OK" };
+			try {
+				mustacheCompile( "{{>a}}" ).render( {}, partials );
+				throw( message = "Shared compilation ignored the configured depth limit." );
+			} catch ( Mustache.ExpansionDepthException expected ) {}
+			try {
+				mustacheRender( "{{>a}}", {}, partials );
+				throw( message = "Shared rendering ignored the configured depth limit." );
+			} catch ( Mustache.ExpansionDepthException expected ) {}
+			if ( compare( independent.render( "{{>a}}", {}, partials ), "OK" ) != 0 ) {
+				throw( message = "Independent rendering inherited the module depth limit." );
+			}
+		}
+		println( "bx-mustache module settings and cache isolation passed" );
 	}
 }

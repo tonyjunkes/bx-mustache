@@ -1,0 +1,92 @@
+class extends="testbox.system.BaseSpec" {
+	function run() {
+		describe( "Template syntax", () => {
+			it( "allows parentheses inside literal names while rejecting explicit path calls", () => {
+				var data = { "size(mm)-code": "M" };
+				expect( mustacheRender( "{{size(mm)-code}}/{{&size(mm)-code}}", data ) ).toBeWithCase( "M/M" );
+				expect( mustacheRender( "{{##size(mm)-code}}{{.}}{{/size(mm)-code}}", data ) ).toBeWithCase( "M" );
+				for ( var name in [ "size(mm)", "user.getRole().label", "user.greet(name)" ] ) {
+					expectSyntaxError( "{{#name#}}", "Invalid tag name '#name#' at line 1, column 1" );
+				}
+			} );
+
+			it( "rejects malformed delimiter pairs at their original location after a standalone comment", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var prefix = "  {{! first#nl#second }}#nl#  ";
+					for ( var tag in [ "{{=a b c=}}", "{{=bad=}}", "{{==}}", "{{=a b}}" ] ) {
+						expectSyntaxError( prefix & tag, "Invalid delimiter declaration at line 3, column 3" );
+					}
+				}
+			} );
+
+			it( "checks names across tag kinds while allowing literal filenames and dynamic name padding", () => {
+				for ( var sigil in [ "&", "##", "^", "$", ">", "<" ] ) {
+					expectSyntaxError( "{{#sigil#full name}}", "Invalid tag name 'full name' at line 1, column 1" );
+				}
+				expectSyntaxError( "{{> * user..name}}", "Invalid tag name '* user..name' at line 1, column 1" );
+				expect( () => mustacheCompile( "{{> ./cards/item.mustache }}{{> * choice.name }}" ) ).notToThrow();
+			} );
+
+			it( "requires the same dynamic parent selector and operator on both tags", () => {
+				for ( var closing in [ "Choice", "*choice" ] ) {
+					expectSyntaxError(
+						"{{<*Choice}}{{/#closing#}}",
+						"Unexpected close '#closing#' at line 1, column 13. Expected '*Choice' opened at line 1, column 1"
+					);
+				}
+				expectSyntaxError( "{{< * }}", "Invalid tag name '*' at line 1, column 1" );
+			} );
+
+			it( "rejects malformed dotted names, embedded whitespace and explicit calls at the tag location", () => {
+				for ( var name in [ "user..name", ".user", "user.", "full name", "user#char( 9 )#name", "user#char( 8195 )#name", "user.greet()" ] ) {
+					expectSyntaxError( "a#char( 10 )#  {{ #name# }}", "Invalid tag name '#name#' at line 2, column 3" );
+				}
+			} );
+
+			it( "locates unterminated ordinary and triple tags after LF and CRLF", () => {
+				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var prefix = "{{first}}" & newline & "abc{{second}}" & newline & "  ";
+					for ( var opening in [ "{{", "{{{" ] ) {
+						expectSyntaxError( prefix & opening & "name", "Unclosed tag 'name' at line 3, column 3" );
+					}
+				}
+			} );
+
+			it( "quotes only the start of an unterminated tag", () => {
+				expectSyntaxError( "Hi {{name#char( 10 )##repeatString( "secret ", 1000 )#", "Unclosed tag 'name' at line 1, column 4" );
+				expectSyntaxError( "{{" & repeatString( "x", 1000 ), "Unclosed tag '#repeatString( "x", 40 )#' at line 1, column 1" );
+			} );
+
+			it( "matches the innermost opening name exactly and reports both locations", () => {
+				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					for ( var sigil in [ "##", "^", "$", "<" ] ) {
+						var source = "{{##outer}}" & newline & "  {{#sigil#name}}" & newline & "text{{/NAME}}{{/outer}}";
+						expectSyntaxError( source, "Unexpected close 'NAME' at line 3, column 5. Expected 'name' opened at line 2, column 3" );
+					}
+				}
+			} );
+
+			it( "rejects a missing close after a correctly nested pair and an orphan close", () => {
+				expectSyntaxError( "a{{##outer}}{{^inner}}x{{/inner}}", "Unclosed section 'outer' at line 1, column 2" );
+				expectSyntaxError( "a{{/items}}", "Unexpected close 'items' at line 1, column 2" );
+				expect( () => mustache().compile( "{{##a}}{{^b}}x{{/b}}{{/a}}" ) ).notToThrow();
+			} );
+
+			it( "rejects empty names and the legacy section closing shorthand", () => {
+				for ( var source in [ "{{}}", "{{  }}", "{{{ }}}", "{{& }}", "{{>}}", "{{##}}{{/}}" ] ) {
+					expectSyntaxError( source, "Missing tag name at line 1, column 1" );
+				}
+				expect( () => mustacheRender( "{{##items}}{{/##items}}" ) ).toThrow( type = "Mustache.SyntaxException" );
+			} );
+		} );
+	}
+
+	private function expectSyntaxError( required string source, required string message ) {
+		try {
+			mustacheCompile( arguments.source );
+			fail( "Compilation accepted #arguments.source#" );
+		} catch ( Mustache.SyntaxException e ) {
+			expect( e.message ).toBeWithCase( arguments.message );
+		}
+	}
+}

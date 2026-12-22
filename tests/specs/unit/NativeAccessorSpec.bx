@@ -1,12 +1,31 @@
-import bxModules.bxMustache.models.Mustache;
 import tests.resources.GeneratedAccessorFixture;
 import tests.resources.InheritedAccessorFixture;
 
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Native object access", () => {
+			it( "never selects class methods as partial or parent providers", () => {
+				var partials = new GeneratedAccessorFixture();
+				partials.card = () => "card";
+				var data = { pick: "getBroken" };
+				for ( var source in [ "{{>getRole}}", "{{<getRole}}{{/getRole}}", "{{>*pick}}", "{{<*pick}}{{/*pick}}", "{{>getName}}", "{{>greet}}" ] ) {
+					expect( mustacheRender( source, data, partials ) ).toBeWithCase( "" );
+					expect( mustache().compile( source ).render( data, partials ) ).toBeWithCase( "" );
+				}
+				expect( partials.calls ).toBe( 0 );
+				expect( mustacheCompile( "{{>card}}|{{<card}}{{/card}}" ).render( {}, partials ) ).toBeWithCase( "card|card" );
+			} );
+
+			it( "reads public fields including null without invoking named methods or falling through to getters", () => {
+				var person = new GeneratedAccessorFixture();
+				expect( mustacheRender( "{{person.label}}|{{person.nickname}}|{{person.greet}}|{{person.getName}}|{{person.getRole}}", {
+					person: person
+				} ) ).toBeWithCase( "public field||||" );
+				expect( person.calls ).toBe( 0 );
+			} );
+
 			it( "renders public fields, generated getters, and inherited accessors", () => {
-				var renderer = new Mustache();
+				var renderer = mustache();
 				var person = new InheritedAccessorFixture();
 				person.setName( "Grace" );
 				expect( renderer.render( "{{person.name}}|{{person.label}}|{{person.active}}|{{person.role}}", { person: person } ) )
@@ -14,24 +33,30 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "keeps private state and runtime implementation members out of lookup", () => {
-				var renderer = new Mustache();
+				var renderer = mustache();
 				var person = new GeneratedAccessorFixture();
-				for ( var name in [ "token", "hidden", "secret", "getSecret", "variablesScope.token", "getVariablesScope", "class", "$bx" ] ) {
+				for ( var name in [ "token", "hidden", "secret", "getSecret", "internal", "getInternal", "variablesScope.token", "getVariablesScope", "class", "$bx" ] ) {
 					expect( renderer.render( "[{{person.#name#}}]", { person: person } ) ).toBeWithCase( "[]" );
 				}
 				expect( person.calls ).toBe( 0 );
 			} );
 
-			it( "does not call getters requiring arguments or missing-method handlers", () => {
+			it( "does not call getters declaring parameters or missing-method handlers", () => {
 				var person = new GeneratedAccessorFixture();
-				expect( new Mustache().render( "{{person.required}}|{{person.absent}}", { person: person } ) )
-					.toBeWithCase( "|" );
+				expect( mustache().render( "{{person.required}}|{{person.optional}}|{{person.absent}}", { person: person } ) )
+					.toBeWithCase( "||" );
 				expect( person.calls ).toBe( 0 );
+			} );
+
+			it( "does not treat a closure stored under a getter's name as an accessor", () => {
+				var person = new GeneratedAccessorFixture();
+				person.getExtra = () => "closure";
+				expect( mustacheRender( "[{{person.extra}}]", { person: person } ) ).toBeWithCase( "[]" );
 			} );
 
 			it( "propagates errors from public getters", () => {
 				var person = new GeneratedAccessorFixture();
-				expect( () => new Mustache().render( "{{person.broken}}", { person: person } ) )
+				expect( () => mustache().render( "{{person.broken}}", { person: person } ) )
 					.toThrow( type = "Mustache.MockError", message = "Getter failed" );
 			} );
 		} );

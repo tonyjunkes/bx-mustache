@@ -1,0 +1,62 @@
+import tests.resources.GeneratedAccessorFixture;
+
+class extends="testbox.system.BaseSpec" {
+	function run() {
+		describe( "Section rendering", () => {
+			it( "restores the enclosing context between items and after nested sections", () => {
+				expect( mustacheRender(
+					"{{##teams}}{{name}}:{{##people}}[{{name}}]{{/people}}/{{name}};{{/teams}}{{name}}",
+					{ name: "Root", teams: [
+						{ name: "Red", people: [ { name: "Ada" }, { name: null }, {} ] },
+						{ name: "Blue", people: [ {} ] }
+					] }
+				) ).toBeWithCase( "Red:[Ada][][Red]/Red;Blue:[Blue]/Blue;Root" );
+			} );
+
+			it( "chooses ordinary or inverted sections by type for literal and JSON values", () => {
+				var template = mustacheCompile( "{{##value}}yes{{/value}}{{^value}}no{{/value}}" );
+				var literal = {
+					falsey: [ false, 0, 0.0, "", null, [] ],
+					truthy: [ true, -1, 0.5, "false", "no", "0", " ", {}, [ false ] ]
+				};
+				var decoded = jsonDeserialize(
+					'{"falsey":[false,0,0.0,"",null,[]],"truthy":[true,-1,0.5,"false","no","0"," ",{},[false]]}'
+				);
+				for ( var data in [ literal, decoded ] ) {
+					for ( var value in data.falsey ) {
+						expect( template.render( { value: value } ) ).toBeWithCase( "no" );
+					}
+					for ( var value in data.truthy ) {
+						expect( template.render( { value: value } ) ).toBeWithCase( "yes" );
+					}
+				}
+			} );
+
+			it( "treats every numeric zero as falsey, including decimal arithmetic results", () => {
+				var template = mustacheCompile( "{{##value}}yes{{/value}}{{^value}}no{{/value}}" );
+				var zeros = [
+					5.5 - 5.5, 0 * 9.99, javacast( "long", 0 ), javacast( "double", 0 ),
+					new java:java.math.BigDecimal( "0.00" ), new java:java.math.BigInteger( "0" )
+				];
+				for ( var value in zeros ) {
+					expect( template.render( { value: value } ) ).toBeWithCase( "no" );
+				}
+				// Smaller than a double can represent, but still not zero.
+				expect( template.render( { value: new java:java.math.BigDecimal( "1E-400" ) } ) ).toBeWithCase( "yes" );
+			} );
+
+			it( "keeps the current item inside an inverted section", () => {
+				expect( mustache().render( "{{##names}}{{^hidden}}[{{.}}]{{/hidden}}{{/names}}", {
+					names: [ "Ada", "Grace" ], hidden: false
+				} ) ).toBeWithCase( "[Ada][Grace]" );
+			} );
+
+			it( "propagates a getter error and reuses the compiled template with fresh contexts", () => {
+				var template = mustache().compile( "{{##people}}[{{broken}}]{{/people}}{{label}}" );
+				expect( () => template.render( { people: [ new GeneratedAccessorFixture() ] } ) )
+					.toThrow( type = "Mustache.MockError", message = "Getter failed" );
+				expect( template.render( { people: [ { broken: "ok" } ], label: "done" } ) ).toBeWithCase( "[ok]done" );
+			} );
+		} );
+	}
+}

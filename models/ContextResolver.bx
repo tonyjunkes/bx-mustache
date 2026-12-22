@@ -1,208 +1,72 @@
-/**
- * Resolves Mustache names across the context stack without invoking arbitrary methods.
- */
 class {
-	public struct function lookup(
-		required string name,
-		required array contextStack,
-		array nameParts = []
-	) {
-		var stack = arguments.contextStack;
-		var stackCount = arrayLen( stack );
-
-		if ( arguments.name == "." ) {
-			return {
-				found: stackCount > 0,
-				value: stackCount > 0 ? stack[ stackCount ] : ""
-			};
+	/**
+	 * Resolve a name, searching outer contexts only for the first path segment.
+	 * @name A dotted path, a single key or a dot for the current context.
+	 * @contexts Context stack ordered from the root to the current value.
+	 */
+	any function lookup( required string name, required array contexts ) {
+		var index = contexts.len();
+		var value = contexts[ index ];
+		if ( name == "." ) {
+			return value;
 		}
 
-		var parts = arguments.nameParts;
-		if ( arrayLen( parts ) == 0 ) {
-			parts = buildNameParts( arguments.name );
-		}
-
-		if ( arrayLen( parts ) == 1 ) {
-			for ( var i = stackCount; i >= 1; i-- ) {
-				var resolved = resolvePath( stack[ i ], parts );
-				if ( resolved.found ) {
-					return resolved;
-				}
-			}
-
-			return { found: false, value: "" };
-		}
-
-		for ( var i = stackCount; i >= 1; i-- ) {
-			var resolved = resolvePath( stack[ i ], parts, 1, 1 );
-			if ( resolved.found ) {
-				if ( isNull( resolved.value ) ) {
-					return { found: false, value: "" };
-				}
-
-				return resolvePath( resolved.value, parts, 2 );
-			}
-		}
-
-		return { found: false, value: "" };
-	}
-
-	private array function buildNameParts( required string name ) {
-		if ( arguments.name == "." ) {
-			return [ "." ];
-		}
-
-		if ( find( ".", arguments.name ) == 0 ) {
-			return [ arguments.name ];
-		}
-
-		return listToArray( arguments.name, "." );
-	}
-
-	private struct function resolvePath(
-		required any context,
-		required array parts,
-		numeric startIndex = 1,
-		numeric endIndex = arrayLen( arguments.parts )
-	) {
-		var current = arguments.context;
-
-		for ( var i = arguments.startIndex; i <= arguments.endIndex; i++ ) {
-			var key = arguments.parts[ i ];
-			if ( isNull( current ) ) {
-				return { found: false, value: "" };
-			}
-
-			if ( isStruct( current ) && structKeyExists( current, key ) ) {
-				current = current[ key ];
-				continue;
-			}
-
-			if ( isArray( current ) && isNumeric( key ) ) {
-				var index = val( key );
-				if ( index >= 1 && index <= arrayLen( current ) ) {
-					current = current[ index ];
-					continue;
-				}
-			}
-
-			var dynamicStep = resolveDynamicPathStep( current, key );
-			if ( dynamicStep.found ) {
-				current = dynamicStep.value;
-				continue;
-			}
-
-			return { found: false, value: "" };
-		}
-
-		return { found: true, value: current };
-	}
-
-	private struct function resolveDynamicPathStep( required any current, required string key ) {
-		var defaultResult = { found: false, value: "" };
-
-		if ( isArray( arguments.current ) || ( isStruct( arguments.current ) && !isObject( arguments.current ) ) ) {
-			return defaultResult;
-		}
-		if ( isSimpleValue( arguments.current ) ) {
-			// BoxLang scalar wrappers (String, Number, Boolean, Character) are not
-			// context objects. Date-like Java values still support bean getters.
-			try {
-				var scalarClassName = arguments.current.$bx.$class.getName();
-				if ( findNoCase( "java.lang.", scalarClassName ) == 1 ) {
-					return defaultResult;
-				}
-			} catch ( any e ) {
-				return defaultResult;
-			}
-		}
-
-		if (
-			( isStruct( arguments.current ) || isObject( arguments.current ) ) &&
-			structKeyExists( arguments.current, arguments.key )
-		) {
-			return { found: true, value: arguments.current[ arguments.key ] };
-		}
-
-		return resolveObjectAccessor( arguments.current, arguments.key );
-	}
-
-	private struct function resolveObjectAccessor( required any current, required string key ) {
-		var defaultResult = { found: false, value: "" };
-		var accessorMethodNames = buildAccessorMethodNames( arguments.key );
-		// Public member lookup includes generated and inherited BoxLang accessors.
-		// Never reflect on their implementation class: its getters expose runtime scopes.
-		if ( isInstanceOf( arguments.current, "ortus.boxlang.runtime.runnables.IClassRunnable" ) ) {
-			for ( var methodName in accessorMethodNames ) {
-				if ( structKeyExists( arguments.current, methodName ) ) {
-					var accessor = arguments.current[ methodName ];
-					if ( isCustomFunction( accessor ) && arrayLen( getMetadata( accessor ).parameters ) == 0 ) {
-						return { found: true, value: invoke( arguments.current, methodName, {} ) };
+		for ( var key in listToArray( name, "." ) ) {
+			while ( true ) {
+				// Native classes also satisfy isStruct(). Keep methods behind the accessor checks.
+				if ( value instanceof "ortus.boxlang.runtime.runnables.IClassRunnable" ) {
+					var field = objectMember( value, key );
+					if ( !isNull( field ) ) {
+						value = field.value;
+						break;
 					}
+				} else if ( isStruct( value ) && structKeyExists( value, key ) ) {
+					value = value[ key ];
+					break;
+				} else if ( isArray( value ) && reFind( "^[1-9][0-9]*$", key ) && key <= arrayLen( value ) ) {
+					value = value[ key ];
+					break;
 				}
+				if ( index <= 1 ) {
+					return null;
+				}
+				value = contexts[ --index ];
 			}
-			return defaultResult;
-		}
-
-		// Java values expose their class through BoxLang's native metadata scope.
-		var javaClass = "";
-		try {
-			javaClass = arguments.current.$bx.$class;
-		} catch ( any e ) {
-			// Values without BoxLang/Java member metadata simply have no dynamic path step.
-			return defaultResult;
-		}
-
-		for ( var methodName in accessorMethodNames ) {
-			var methodResult = findJavaZeroArgMethod( javaClass, methodName );
-			if ( methodResult.found ) {
-				return {
-					found: true,
-					value: methodResult.method.invoke( arguments.current, [] )
-				};
+			// A match (even null) ends the parent search for the rest of this path.
+			index = 1;
+			if ( isNull( value ) ) {
+				return null;
 			}
 		}
-
-		try {
-			var field = javaClass.getField( arguments.key );
-			return {
-				found: true,
-				value: field.get( arguments.current )
-			};
-		} catch ( any e ) {
-			if ( findNoCase( "NoSuchFieldException", e.type & "" ) > 0 ) {
-				return defaultResult;
-			}
-			throw( type = e.type, message = e.message, detail = structKeyExists( e, "detail" ) ? e.detail : "" );
-		}
+		return value;
 	}
 
-	private struct function findJavaZeroArgMethod( required any javaClass, required string methodName ) {
-		if ( !len( arguments.methodName ) ) {
-			return { found: false };
+	/**
+	 * Wrap a field or getter result so a present null remains distinct from a missing member.
+	 * @data BoxLang instance to inspect.
+	 * @key Field name to try before the corresponding get or is accessor.
+	 */
+	private any function objectMember( required any data, required string key ) {
+		if ( structKeyExists( data, key ) ) {
+			var field = data[ key ];
+			// Keep explicit closures and lambdas, but never expose a method as data.
+			return isCustomFunction( field, "udf" ) ? null : { value: field };
 		}
-
-		try {
-			var method = arguments.javaClass.getMethod( arguments.methodName );
-			return method.getParameterCount() == 0
-				? { found: true, method: method }
-				: { found: false };
-		} catch ( any e ) {
-			if ( findNoCase( "NoSuchMethodException", e.type & "" ) > 0 ) {
-				return { found: false };
+		for ( var prefix in [ "get", "is" ] ) {
+			var method = prefix & key;
+			if ( !structKeyExists( data, method ) ) {
+				continue;
 			}
-
-			throw( type = e.type, message = e.message, detail = structKeyExists( e, "detail" ) ? e.detail : "" );
+			var candidate = data[ method ];
+			if ( !isCustomFunction( candidate, "udf" ) ) {
+				continue;
+			}
+			var metadata = getMetadata( candidate );
+			// Package methods are visible here, so check for public access explicitly.
+			if ( listFindNoCase( "public,remote", metadata.access ) && arrayLen( metadata.parameters ) == 0 ) {
+				return { value: invoke( data, method, {} ) };
+			}
 		}
-	}
-
-	private array function buildAccessorMethodNames( required string key ) {
-		var normalizedKey = trim( arguments.key );
-		if ( !len( normalizedKey ) ) {
-			return [ "", "" ];
-		}
-
-		var accessorSuffix = uCase( left( normalizedKey, 1 ) ) & mid( normalizedKey, 2, len( normalizedKey ) - 1 );
-		return [ "get" & accessorSuffix, "is" & accessorSuffix ];
+		return null;
 	}
 }

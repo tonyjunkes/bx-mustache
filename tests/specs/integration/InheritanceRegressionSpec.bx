@@ -1,11 +1,102 @@
-import bxModules.bxMustache.models.Mustache;
-import tests.resources.LegacyBlockParser;
-
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "Inheritance rendering regressions", () => {
-			it( "renders multiline blocks from an injected parser without delimiter metadata", () => {
-				var renderer = new Mustache( parser = new LegacyBlockParser() );
+			it( "matches numeric block names exactly when merging and restoring overrides", () => {
+				var template = mustacheCompile( "{{<p}}{{$01}}first{{/01}}{{$1}}second{{/1}}{{/p}}" );
+				var layout = "{{$01}}a{{/01}}|{{$1}}b{{/1}}";
+				expect( template.render( {}, { p: layout } ) ).toBeWithCase( "first|second" );
+				expect( template.render( {}, { p: "{{<base}}{{$1}}lower{{/1}}{{/base}}", base: layout & "|" & layout } ) )
+					.toBeWithCase( "first|second|first|second" );
+			} );
+
+			it( "preserves inline block whitespace at either end of a multiline default", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					expect( mustacheRender( "A{{$b}}   #nl#B{{/b}}C" ) ).toBeWithCase( "A   #nl#BC" );
+					expect( mustacheRender( "{{$b}}foo#nl#bar{{/b}}#nl#tail" ) ).toBeWithCase( "foo#nl#bar#nl#tail" );
+					expect( mustacheRender( "  {{$b}}foo#nl#bar{{/b}}  #nl#tail" ) ).toBeWithCase( "  foo#nl#bar  #nl#tail" );
+					expect( mustacheRender( "{{$b}}#nl#bar{{/b}}#nl#tail" ) ).toBeWithCase( "bar#nl#tail" );
+				}
+			} );
+
+			it( "indents every override line at a nonempty inline default and preserves the default", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var partials = { p: "  {{$x}}def{{/x}}#nl#Z" };
+					expect( mustacheRender( "{{<p}}{{$x}}#nl#new#nl#next#nl#{{/x}}{{/p}}", {}, partials ) )
+						.toBeWithCase( "  new#nl#  next#nl#Z" );
+					expect( mustacheRender( "{{<p}}{{/p}}", {}, partials ) ).toBeWithCase( "  def#nl#Z" );
+					expect( mustacheRender( "{{<p}}{{$x}}new{{/x}}{{/p}}", {}, partials ) ).toBeWithCase( "  new#nl#Z" );
+				}
+			} );
+
+			it( "uses the default content's indentation inside an indented standalone block", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var layout = "  {{$body}}#nl#    default#nl#  {{/body}}#nl#Z";
+					expect( mustacheRender( "{{<layout}}{{$body}}new{{/body}}{{/layout}}", {}, { layout: layout } ) )
+						.toBeWithCase( "    new#nl#Z" );
+				}
+			} );
+
+			it( "allows 64 active parents by default and rejects the next before resolving it", () => {
+				var page = mustacheCompile( "{{<page}}{{/page}}" );
+				var calls = 0;
+				var limit = 64;
+				var partials = { page: function() {
+					return ++calls < limit ? "x{{<page}}{{/page}}" : "x";
+				} };
+				expect( page.render( {}, partials ) ).toBeWithCase( repeatString( "x", 64 ) );
+				calls = 0;
+				limit = 65;
+				expect( () => page.render( {}, partials ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+				expect( calls ).toBe( 64 );
+			} );
+
+			it( "revisits the same parent with a terminating override at the shared expansion limit", () => {
+				var template = mustache( maxExpansionDepth = 4 ).compile( "{{<page}}{{/page}}" );
+				var partials = {
+					page: "P{{$next}}{{>link}}{{/next}}",
+					link: "{{{again}}}"
+				};
+				var data = { again: () => "{{<page}}{{$next}}done{{/next}}{{/page}}" };
+				expect( template.render( data, partials ) ).toBeWithCase( "PPdone" );
+				data.again = () => "{{<page}}{{$next}}{{>finish}}{{/next}}{{/page}}";
+				partials.finish = () => { throw( type = "App.UnexpectedCall", message = "Reached fifth expansion" ); };
+				expect( () => template.render( data, partials ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+			} );
+
+			it( "resolves each parent from this render's partials and skips missing parents", () => {
+				var template = mustacheCompile( "[{{<Layout}}{{$x}}X{{/x}}{{/Layout}}]{{>Layout}}" );
+				var partials = structNew( "casesensitive" );
+				partials[ "layout" ] = "wrong case";
+				expect( template.render( {}, partials ) ).toBeWithCase( "[]" );
+				var calls = 0;
+				partials[ "Layout" ] = function() {
+					return ++calls & "{{$x}}D{{/x}}";
+				};
+				expect( template.render( {}, partials ) ).toBeWithCase( "[1X]2D" );
+				expect( template.render( {}, partials ) ).toBeWithCase( "[3X]4D" );
+			} );
+
+			it( "reindents source, preserves value newlines and consumes a standalone pair only once", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var page = mustacheCompile(
+						"  {{<layout}}#nl#    {{$body}}#nl#      {{value}}#nl#        next#nl#    {{/body}}#nl#  {{/layout}}#nl#Z"
+					);
+					var partials = { layout: "  {{$body}}{{/body}}#nl#end#nl#" };
+					expect( page.render( { value: "A#nl#B" }, partials ) )
+						.toBeWithCase( "    A#nl#B#nl#      next#nl#  end#nl#Z" );
+				}
+			} );
+
+			it( "lets a substituted block supply a fresh block of the same name to a nested parent", () => {
+				var page = mustache( maxExpansionDepth = 2 ).compile(
+					"{{<page}}{{$body}}{{<card}}{{$body}}{{name}}{{/body}}{{/card}}{{/body}}{{/page}}"
+				);
+				var partials = { page: "{{$body}}{{/body}}|{{$body}}{{/body}}", card: "[{{$body}}default{{/body}}]" };
+				expect( page.render( { name: "Ada" }, partials ) ).toBeWithCase( "[Ada]|[Ada]" );
+			} );
+
+			it( "renders multiline blocks with default delimiters", () => {
+				var renderer = mustache();
 				var newline = char( 10 );
 				expect( renderer.render( "{{$body}}#newline#Hello#newline#{{/body}}" ) )
 					.toBeWithCase( "Hello#newline#" );
@@ -17,7 +108,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "preserves content following standalone blocks and parents with LF and CRLF", () => {
-				var renderer = new Mustache();
+				var renderer = mustache();
 				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					for ( var suffix in [ "Y", "YZ", "  next" & newline & "last" ] ) {
 						expect( renderer.render( "{{$body}}#newline#X#newline#{{/body}}#newline##suffix#" ) )
@@ -29,7 +120,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "removes standalone block opening whitespace without losing the body", () => {
-				var renderer = new Mustache();
+				var renderer = mustache();
 				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					for ( var padding in [ "  ", char( 9 ) ] ) {
 						expect( renderer.render( "{{$body}}#padding##newline#X#newline#{{/body}}" ) )
@@ -39,7 +130,7 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "preserves alternate delimiters in multiline default and overriding blocks", () => {
-				var renderer = new Mustache();
+				var renderer = mustache();
 				for ( var newline in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
 					var block = "<%$body%>#newline#<%name%>#newline#<%/body%>";
 					expect( renderer.render( "{{=<% %>=}}" & block, { name: "Ada" } ) )
@@ -50,8 +141,108 @@ class extends="testbox.system.BaseSpec" {
 				}
 			} );
 
+			it( "passes explicit arguments to a parent nested inside an override", () => {
+				var partials = {
+					page: "<h1>{{$title}}{{/title}}</h1>{{$body}}{{/body}}",
+					card: "<h2>{{$title}}Untitled{{/title}}</h2>"
+				};
+				var callPage = ( body ) => "{{<page}}{{$title}}Site{{/title}}{{$body}}" & body & "{{/body}}{{/page}}";
+				expect( mustacheRender( callPage( "{{<card}}{{$title}}Card{{/title}}{{/card}}" ), {}, partials ) )
+					.toBeWithCase( "<h1>Site</h1><h2>Card</h2>" );
+				// A block in the argument belongs to the calling template, not to page.
+				expect( mustacheRender( callPage( "{{<card}}{{/card}}{{$title}}Own{{/title}}" ), {}, partials ) )
+					.toBeWithCase( "<h1>Site</h1><h2>Untitled</h2>Own" );
+				// A caller further out can still override a block inside a layout's argument.
+				partials.site = callPage( "{{$footer}}none{{/footer}}" );
+				expect( mustacheRender( "{{<site}}{{$footer}}Bye{{/footer}}{{/site}}", {}, partials ) )
+					.toBeWithCase( "<h1>Site</h1>Bye" );
+			} );
+
+			it( "keeps deeply nested blocks off the call stack", () => {
+				var names = [ "a", "b", "c", "d", "e", "f" ];
+				var open = names.map( ( name ) => "{{$" & name & "}}" ).toList( "" );
+				var close = names.reverse().map( ( name ) => "{{/" & name & "}}" ).toList( "" );
+				var calls = 0;
+				var limit = 64;
+				var partials = { p: function() { return ++calls == limit ? "done" : open & "{{>p}}" & close; } };
+				expect( mustacheRender( "{{>p}}", {}, partials ) ).toBeWithCase( "done" );
+				calls = 0;
+				limit = 65;
+				expect( () => mustacheRender( "{{>p}}", {}, partials ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+				var nested = repeatString( "{{$x}}", 1000 ) & "deep" & repeatString( "{{/x}}", 1000 );
+				expect( mustacheRender( nested ) ).toBeWithCase( "deep" );
+			} );
+
+			it( "keeps the layout's line ending when an override ends in a value with a newline", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					for ( var tag in [ "{{v}}", "{{{v}}}" ] ) {
+						expect( mustacheRender( "{{<p}}{{$x}}#tag#{{/x}}{{/p}}", { v: "q#nl#" }, { p: "[#nl#{{$x}}{{/x}}#nl#]" } ) )
+							.toBeWithCase( "[#nl#q#nl##nl#]" );
+					}
+				}
+			} );
+
+			it( "traces an override's final newline to a value or its source through nested tags", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var data = {
+						v: "q#nl#", show: true, items: [ "a", "b#nl#" ], none: "", source: "s#nl#",
+						text: () => "q#nl#", wrapped: ( body ) => body, choose: () => "{{pick}}", pick: "row"
+					};
+					var partials = {
+						p: "[#nl#{{$x}}{{/x}}#nl#]", row: "{{v}}", line: "s#nl#", inner: "{{$y}}{{/y}}"
+					};
+					var callLayout = ( body ) => mustacheRender( "{{<p}}{{$x}}" & body & "{{/x}}{{/p}}", data, partials );
+					for ( var body in [
+						"{{##show}}{{v}}{{/show}}", "{{##show}}{{##show}}{{{v}}}{{/show}}{{/show}}", "{{^none}}{{v}}{{/none}}",
+						"{{v}}{{none}}", "{{v}}{{! note }}", "{{>row}}", "{{>*choose}}", "{{$z}}{{v}}{{/z}}",
+						"{{<inner}}{{$y}}{{v}}{{/y}}{{/inner}}", "{{text}}", "{{{text}}}", "{{##wrapped}}{{v}}{{/wrapped}}"
+					] ) {
+						expect( callLayout( body ) ).toBeWithCase( "[#nl#q#nl##nl#]", body );
+					}
+					expect( callLayout( "{{##items}}{{.}}{{/items}}" ) ).toBeWithCase( "[#nl#ab#nl##nl#]" );
+					// A newline written in template source still replaces the layout's.
+					for ( var body in [ "{{##show}}s#nl#{{/show}}", "{{>line}}", "s#nl#{{none}}", "{{##wrapped}}s#nl#{{/wrapped}}" ] ) {
+						expect( callLayout( body ) ).toBeWithCase( "[#nl#s#nl#]", body );
+					}
+				}
+			} );
+
+			it( "keeps value positions separate while a lambda renders to its own buffer", () => {
+				var nl = char( 10 );
+				var data = { v: "1234567", name: () => "{{<p}}{{$x}}abcdef#nl#{{/x}}{{/p}}" };
+				// The nested override ends at the same offset as the value before the lambda.
+				expect( mustacheRender( "{{v}}{{name}}", data, { p: "{{$x}}{{/x}}#nl#|" } ) )
+					.toBeWithCase( "1234567abcdef#nl#|" );
+			} );
+
+			it( "drops the layout's line when an override renders nothing", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					expect( mustacheRender( "{{<p}}{{$x}}{{/x}}{{/p}}|", {}, { p: "  {{$x}}def{{/x}}#nl#Z" } ) ).toBeWithCase( "Z|" );
+				}
+			} );
+
+			it( "treats only LF as a line start when moving an override's margin", () => {
+				for ( var separator in [ char( 13 ), char( 133 ), char( 8232 ) ] ) {
+					var body = "{{$x}}#char( 10 )#  a#separator#  b#char( 10 )#  c#char( 10 )#{{/x}}";
+					expect( mustacheRender( "{{<p}}#body#{{/p}}", {}, { p: "    {{$x}}{{/x}}" } ) )
+						.toBeWithCase( "    a#separator#  b#char( 10 )#    c#char( 10 )#" );
+					// An unindented continuation after another separator doesn't cancel the margin.
+					expect( mustacheRender( "{{<p}}{{$x}}#char( 10 )#  a#separator#b#char( 10 )#{{/x}}{{/p}}", {}, { p: "{{$x}}{{/x}}" } ) )
+						.toBeWithCase( "a#separator#b#char( 10 )#" );
+				}
+			} );
+
+			it( "removes only the margin shared by every override line", () => {
+				for ( var nl in [ char( 10 ), char( 13 ) & char( 10 ) ] ) {
+					var layout = "{{$body}}#nl#{{/body}}#nl#";
+					expect( mustacheRender(
+						"{{<p}}#nl#{{$body}}#nl#      deep#nl#    mid#nl#  edge#nl#{{/body}}#nl#{{/p}}", {}, { p: layout }
+					) ).toBeWithCase( "    deep#nl#  mid#nl#edge#nl#" );
+				}
+			} );
+
 			it( "keeps case-distinct block overrides separate through multiple parents", () => {
-				expect( new Mustache().render(
+				expect( mustache().render(
 					"{{<parent}}{{$A}}upper{{/A}}{{$a}}lower{{/a}}{{/parent}}", {}, {
 						parent: "{{<layout}}{{$A}}parent{{/A}}{{/layout}}",
 						layout: "{{$A}}X{{/A}}|{{$a}}Y{{/a}}"
@@ -60,10 +251,10 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			it( "rejects closing tags whose case differs from their opening tag", () => {
-				var renderer = new Mustache();
+				var renderer = mustache();
 				for ( var sigil in [ "##", "^", "$", "<" ] ) {
 					expect( () => renderer.render( "{{#sigil#name}}text{{/NAME}}", { name: true } ) )
-						.toThrow( type = "Mustache.ParserSectionException" );
+						.toThrow( type = "Mustache.SyntaxException" );
 				}
 			} );
 		} );

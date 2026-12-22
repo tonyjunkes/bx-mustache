@@ -1,0 +1,172 @@
+import bxModules.bxMustache.models.Scanner;
+
+class {
+	variables.scanner = new Scanner();
+
+	/**
+	 * Match opening and closing tags and build a tree that retains source spans for rendering.
+	 * @input Source text, initial delimiters and indentation width for diagnostics.
+	 */
+	struct function compile( required struct input ) {
+		var root = { source: input.source, children: [] };
+		var stack = [ root ];
+		var nodes = variables.scanner.scan( input );
+		for ( var i = 1; i <= nodes.len(); i++ ) {
+			var node = nodes[ i ];
+			var parent = stack[ stack.len() ];
+			if ( node.kind != "text" ) {
+				prepareName( node, node.kind == "close" && parent.keyExists( "selector" ) );
+			}
+			if ( node.kind == "close" ) {
+				if ( stack.len() == 1 || compare( parent.name, node.name ) != 0 ) {
+					var message = "Unexpected close '#node.name#' at #location( node )#";
+					if ( stack.len() > 1 ) {
+						message &= ". Expected '#parent.name#' opened at #location( parent )#";
+					}
+					throw( type = "Mustache.SyntaxException", message = message );
+				}
+				// Raw body is source[parent.after, parent.closeStart), with one-based offsets.
+				parent.closeStart = node.start;
+				if ( parent.kind == "section" ) {
+					parent.source = root.source;
+				} else if ( parent.kind == "block" || parent.kind == "parent" ) {
+					prepareInheritance( parent, nodes, i, root.source );
+				}
+				stack.pop();
+				continue;
+			}
+			parent.children.append( node );
+			if ( listFind( "section,inverted,block,parent", node.kind ) ) {
+				if ( node.kind == "parent" || node.kind == "block" ) {
+					node.index = i;
+				}
+				node.children = [];
+				stack.append( node );
+			}
+		}
+		if ( stack.len() > 1 ) {
+			var opening = stack[ stack.len() ];
+			throw(
+				type = "Mustache.SyntaxException",
+				message = "Unclosed #opening.kind# '#opening.name#' at #location( opening )#"
+			);
+		}
+		return root;
+	}
+
+	/**
+	 * Collect a parent's block overrides or record a block's source span and indentation.
+	 * @opening Parent or block node to update.
+	 * @nodes Flat sequence of scanned nodes, including adjacent text.
+	 * @index One-based index of the matching closing tag in nodes.
+	 * @source Template text addressed by the tag offsets.
+	 */
+	private void function prepareInheritance(
+		required struct opening,
+		required array nodes,
+		required numeric index,
+		required string source
+	) {
+		var closing = nodes[ index ];
+		if ( opening.kind == "parent" ) {
+			opening.overrides = structNew( "casesensitive" );
+			for ( var child in opening.children ) {
+				if ( child.kind == "block" ) {
+					opening.overrides[ child.blockKey ] = child;
+				}
+			}
+		} else {
+			// Keep BoxLang from converting identifiers such as 01 and 1 to the same integer key.
+			opening.blockKey = "$" & opening.name;
+			opening.source = source;
+			opening.bodyLength = closing.start - len( closing.indent ) - opening.bodyStart;
+			var body = mid( source, opening.bodyStart, opening.bodyLength );
+			opening.definitionIndent = opening.line == closing.line ? "" : commonIndent( body );
+			if ( opening.standalone && len( trim( body ) ) ) {
+				opening.indent = opening.definitionIndent;
+			}
+			// Across lines the scanner handles each standalone tag independently.
+			if ( opening.line != closing.line && ( !opening.standalone || !closing.standalone ) ) {
+				return;
+			}
+		}
+
+		// A pair may occupy a line together. Consume only whitespace that
+		// wasn't already removed by the scanner for either standalone tag.
+		if ( !opening.keyExists( "lineIndent" ) || !closing.lineEnd ) {
+			return;
+		}
+		if ( opening.kind == "block" ) {
+			var suffix = mid( source, closing.after, closing.lineEnd - closing.after );
+			opening.ending = reReplace( suffix, "^[ \t]+", "" );
+			// An inline default keeps the literal margin and suffix. An override
+			// uses the margin on every source line and supplies its own final LF if present.
+			if ( opening.line == closing.line && len( trim( body ) ) ) {
+				opening.defaultSuffix = suffix;
+			}
+		}
+		if ( !opening.standalone && len( opening.lineIndent ) ) {
+			opening.indent = opening.lineIndent;
+			var before = nodes[ opening.index - 1 ];
+			before.text = mid( before.text, 1, len( before.text ) - len( opening.indent ) );
+		}
+		if ( !closing.standalone && closing.lineEnd > closing.after ) {
+			var following = nodes[ index + 1 ];
+			following.text = mid( following.text, closing.lineEnd - closing.after + 1 );
+		}
+	}
+
+	/**
+	 * Find the longest prefix of spaces and tabs shared by all nonblank lines.
+	 * @body Block body before applying the layout's indentation.
+	 */
+	private string function commonIndent( required string body ) {
+		var indent;
+		// Include one content character so that unindented lines count too.
+		for ( var prefix in reMatch( "(?dm)^[ \t]*[^ \t\r\n]", body ) ) {
+			var current = mid( prefix, 1, len( prefix ) - 1 );
+			if ( isNull( local.indent ) ) {
+				indent = current;
+			}
+			while ( len( indent ) && !current.startsWith( indent ) ) {
+				indent = mid( indent, 1, len( indent ) - 1 );
+			}
+			if ( !len( indent ) ) {
+				break;
+			}
+		}
+		return indent ?: "";
+	}
+
+	/**
+	 * Validate a tag name and separate a dynamic selector from its matching tag name.
+	 * @node Scanned tag to validate and update in place.
+	 * @closesDynamicParent Whether the closing tag must match a dynamic parent.
+	 */
+	private void function prepareName( required struct node, required boolean closesDynamicParent ) {
+		var name = node.name;
+		if ( !len( name ) ) {
+			throw( type = "Mustache.SyntaxException", message = "Missing tag name at #location( node )#" );
+		}
+		// Literal partial, parent and block names are keys, not dotted data paths.
+		var isPath = listFind( "variable,raw,section,inverted", node.kind );
+		var dynamic = ( closesDynamicParent || node.kind == "partial" || node.kind == "parent" ) && left( name, 1 ) == "*";
+		if ( dynamic ) {
+			name = trim( mid( name, 2 ) );
+			isPath = true;
+		}
+		if ( !len( name ) || reFind( "(?U)\s", name ) ||
+			( isPath && name != "." && reFind( "^\.|\.\.|\.$|[^.]\(.*\)(\.|$)", name ) ) ) {
+			throw( type = "Mustache.SyntaxException", message = "Invalid tag name '#node.name#' at #location( node )#" );
+		}
+		if ( dynamic ) {
+			// Match parent tags including the operator, independently of its padding.
+			node.name = "*" & name;
+			node.selector = name;
+		}
+	}
+
+	private string function location( required struct node ) {
+		return "line #node.line#, column #node.column#";
+	}
+}

@@ -1,0 +1,157 @@
+class {
+	variables.kinds = {
+		"&": "raw", "##": "section", "^": "inverted", "/": "close",
+		"$": "block", "<": "parent", ">": "partial", "!": "comment"
+	};
+
+	/**
+	 * Split the source into text and tags while preserving offsets through standalone line removal.
+	 * @input Source text, initial delimiters and indentation width for diagnostics.
+	 */
+	array function scan( required struct input ) {
+		var source = input.source;
+		var openDelimiter = input.openDelimiter;
+		var closeDelimiter = input.closeDelimiter;
+		var indentLength = input.indentLength;
+		var nodes = [];
+		var cursor = 1;
+		var line = 1;
+		var lineStart = 1;
+		var adjacentBlockStart = 0;
+		var nextLF = find( char( 10 ), source );
+		while ( cursor <= len( source ) ) {
+			var start = find( openDelimiter, source, cursor );
+			if ( !start ) {
+				nodes.append( { kind: "text", text: mid( source, cursor ) } );
+				break;
+			}
+			// Advance through each LF once, including those inside earlier tags.
+			while ( nextLF && nextLF < start ) {
+				line++;
+				lineStart = nextLF + 1;
+				nextLF = find( char( 10 ), source, lineStart );
+			}
+			// Offsets address rendered source. Diagnostic columns exclude caller-added indentation.
+			var tag = readTag( source, start, openDelimiter, closeDelimiter, line, start - lineStart + 1 - indentLength );
+
+			// Trim only the emitted text. Tag offsets still address the original source.
+			var resume = 0;
+			if ( tag.kind != "variable" && tag.kind != "raw" && lineStart >= cursor ) {
+				var prefix = mid( source, lineStart, start - lineStart );
+				if ( !reFind( "[^ \t]", prefix ) ) {
+					if ( tag.kind == "parent" || tag.kind == "block" ) {
+						tag.lineIndent = prefix;
+					}
+					resume = standaloneEnd( source, tag.after );
+				}
+			}
+			if ( tag.kind == "close" ) {
+				tag.lineEnd = resume ? resume : standaloneEnd( source, tag.after );
+			}
+			var textEnd = resume ? lineStart : start;
+			if ( textEnd > cursor ) {
+				nodes.append( { kind: "text", text: mid( source, cursor, textEnd - cursor ) } );
+			}
+			if ( tag.kind == "delimiter" ) {
+				openDelimiter = tag.openDelimiter;
+				closeDelimiter = tag.closeDelimiter;
+			} else if ( tag.kind != "comment" ) {
+				tag.standalone = resume > 0;
+				tag.indent = resume ? prefix : "";
+				nodes.append( tag );
+			}
+			cursor = resume ? resume : tag.after;
+			if ( tag.kind == "block" ) {
+				// A parent or a leading delimiter declaration can share the opening line.
+				if ( !resume && adjacentBlockStart == start ) {
+					var end = standaloneEnd( source, tag.after );
+					cursor = end ? end : tag.after;
+				}
+				tag.bodyStart = cursor;
+			} else if ( tag.kind == "parent" || ( tag.kind == "delimiter" && start == lineStart ) ) {
+				adjacentBlockStart = tag.after;
+			}
+		}
+		return nodes;
+	}
+
+	/**
+	 * Read one tag and record its source span and diagnostic position.
+	 * @source Complete template being scanned.
+	 * @start One-based offset of the opening delimiter.
+	 * @openDelimiter Opening delimiter active at this position.
+	 * @closeDelimiter Closing delimiter active at this position.
+	 * @line One-based line where the tag starts.
+	 * @column One-based column excluding indentation added by the caller.
+	 */
+	private struct function readTag(
+		required string source,
+		required numeric start,
+		required string openDelimiter,
+		required string closeDelimiter,
+		required numeric line,
+		required numeric column
+	) {
+		var contentStart = start + len( openDelimiter );
+		var marker = reFind( "\S", source, contentStart );
+		// The new pair can contain the old closing delimiter, e.g. {{=<< }}=}}.
+		if ( marker && mid( source, marker, 1 ) == "=" ) {
+			var pairStart = marker + 1;
+			var pairEnd = find( "=" & closeDelimiter, source, pairStart );
+			var pair = pairEnd ? reMatch( "\S+", mid( source, pairStart, pairEnd - pairStart ) ) : [];
+			if ( pair.len() != 2 ) {
+				throw(
+					type = "Mustache.SyntaxException",
+					message = "Invalid delimiter declaration at line #line#, column #column#"
+				);
+			}
+			return {
+				kind: "delimiter", after: pairEnd + 1 + len( closeDelimiter ),
+				openDelimiter: pair[ 1 ], closeDelimiter: pair[ 2 ]
+			};
+		}
+
+		var triple = mid( source, contentStart, 1 ) == "{";
+		if ( triple ) {
+			contentStart++;
+		}
+		var closing = triple ? "}" & closeDelimiter : closeDelimiter;
+		var end = find( closing, source, contentStart );
+		if ( !end ) {
+			throw(
+				type = "Mustache.SyntaxException",
+				message = "Unclosed tag '#excerpt( source, contentStart )#' at line #line#, column #column#"
+			);
+		}
+		var name = trim( mid( source, contentStart, end - contentStart ) );
+		var sigil = left( name, 1 );
+		var kind = triple ? "raw" : "variable";
+		if ( !triple && variables.kinds.keyExists( sigil ) ) {
+			kind = variables.kinds[ sigil ];
+			name = trim( mid( name, 2 ) );
+		}
+		return {
+			kind: kind, name: name,
+			openDelimiter: openDelimiter, closeDelimiter: closeDelimiter,
+			line: line, column: column, start: start, after: end + len( closing )
+		};
+	}
+
+	// Without a closing delimiter the tag runs to the end of the source. Quote only the start of its first line.
+	private string function excerpt( required string source, required numeric start ) {
+		var line = reMatch( "[^\r\n]+", trim( mid( source, start, 80 ) ) );
+		return line.len() ? trim( left( line[ 1 ], 40 ) ) : "";
+	}
+
+	// Return the first offset after one line ending (or EOF), or zero for inline text.
+	private numeric function standaloneEnd( required string source, required numeric after ) {
+		var pos = reFind( "[^ \t]", source, after );
+		if ( !pos ) {
+			return len( source ) + 1;
+		}
+		if ( mid( source, pos, 1 ) == char( 10 ) ) {
+			return pos + 1;
+		}
+		return mid( source, pos, 2 ) == char( 13 ) & char( 10 ) ? pos + 2 : 0;
+	}
+}

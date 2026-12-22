@@ -4,9 +4,25 @@ class accessors=true {
 	variables.token = "private token";
 	this.label = "public field";
 	this.calls = 0;
+	this.nickname = null;
+
+	public string function greet() {
+		this.calls++;
+		return "Hello";
+	}
+
+	public string function getNickname() {
+		this.calls++;
+		return "fallback";
+	}
 
 	public string function getRole() {
 		return "Engineer";
+	}
+
+	package string function getInternal() {
+		this.calls++;
+		return "package token";
 	}
 
 	private string function getSecret() {
@@ -14,6 +30,11 @@ class accessors=true {
 	}
 
 	public string function getRequired( required string value ) {
+		this.calls++;
+		return arguments.value;
+	}
+
+	public string function getOptional( string value = "unexpected" ) {
 		this.calls++;
 		return arguments.value;
 	}

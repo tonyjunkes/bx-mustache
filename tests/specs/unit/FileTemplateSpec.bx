@@ -1,5 +1,3 @@
-import bxModules.bxMustache.models.Mustache as MustacheRenderer;
-
 /**
  * mustache file template BDD Test
  */
@@ -7,39 +5,28 @@ class extends="testbox.system.BaseSpec" {
 	function run( testResults, testBox ){
 		describe( "mustache file templates", function(){
 			beforeEach( function(){
-				variables.mustache = new MustacheRenderer();
+				variables.renderer = mustache();
 			} );
 
-			it( "tokenizes and parses syntax from mustache files", function(){
-				var template = trim( readTemplateFixture( "SyntaxValid.mustache" ) );
-				var tokens   = variables.mustache.tokenize( template );
-				var ast      = variables.mustache.parse( tokens, template );
-
-				expect( tokens ).toHaveLength( 11 );
-				expect( tokens[ 4 ].type ).toBeWithCase( "section_start" );
-				expect( tokens[ 4 ].name ).toBeWithCase( "items" );
-				expect( tokens[ 7 ].type ).toBeWithCase( "inverted_start" );
-				expect( tokens[ 11 ].type ).toBeWithCase( "partial" );
-				expect( tokens[ 11 ].name ).toBeWithCase( "itemPartial" );
-
-				expect( ast ).toHaveLength( 7 );
-				expect( ast[ 4 ].type ).toBeWithCase( "section" );
-				expect( ast[ 4 ].children[ 1 ].name ).toBeWithCase( "." );
-				expect( ast[ 5 ].type ).toBeWithCase( "inverted" );
-				expect( ast[ 7 ].type ).toBeWithCase( "partial" );
+			it( "compiles a file once with sections, an inverted section and a partial", function(){
+				var template = mustacheCompile( trim( readTemplateFixture( "SyntaxValid.mustache" ) ) );
+				expect( template.render( { name: "Ada", items: [ "X", "Y" ] }, { itemPartial: "A" } ) )
+					.toBeWithCase( "Hello Ada XY A" );
+				expect( template.render( { name: "Grace", items: [] }, { itemPartial: "B" } ) )
+					.toBeWithCase( "Hello Grace none B" );
 			} );
 
-			it( "throws tokenizer errors for invalid mustache template files", function(){
+			it( "throws syntax errors for invalid mustache template files", function(){
 				var template = trim( readTemplateFixture( "SyntaxInvalid.mustache" ) );
 
 				expect( function(){
-					variables.mustache.render( template, {} );
-				} ).toThrow( type = "Mustache.TokenizerUnclosedTagException" );
+					variables.renderer.compile( template );
+				} ).toThrow( type = "Mustache.SyntaxException" );
 			} );
 
 			it( "renders nested partial inclusions from mustache files", function(){
 				var template = trim( readTemplateFixture( "FileTemplateMain.mustache" ) );
-				var output   = variables.mustache.render(
+				var output   = variables.renderer.render(
 					template,
 					{ name: "Ada", role: "Engineer" },
 					{

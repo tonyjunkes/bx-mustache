@@ -1,6 +1,6 @@
 <!-- FOR AI AGENTS - Human readability is a side effect, not a goal -->
 <!-- Managed by agent: keep this file aligned with the current repository -->
-<!-- Last updated: 2026-09-19 | Last content verification: 2026-09-19 -->
+<!-- Last updated: 2026-12-21 | Last content verification: 2026-12-21 -->
 
 # AGENTS.md
 
@@ -10,40 +10,58 @@ These rules cover all project-owned files. **Precedence:** if scoped instruction
 
 ## Project
 
-`bx-mustache` is a BoxLang module implementing Mustache v1.4.3, including the optional dynamic-names, inheritance, and lambdas modules. The current BoxLang code, `README.md`, and tests define the project contract.
+`bx-mustache` implements Mustache v1.4.3 including dynamic names, inheritance and lambdas. Use `README.md` for public behavior, `GLOSSARY.md` for terminology and `docs/adr/` for architecture decisions. Keep the README, `docs/layouts.md` and the consumer skill in `SKILL.md` aligned with implemented behavior.
 
-- Runtime: BoxLang 1.17.5+; package type: `boxlang-modules`; module name/mapping: `bxMustache`.
+- Target BoxLang 1.20.1+ with package type `boxlang-modules` and module name/mapping `bxMustache`.
 - Production code is native `.bx`. Do not add ColdBox, WireBox, CFML compatibility layers, Adobe ColdFusion, Lucee, or `bx-compat-cfml` dependencies.
-- Public BIFs are `mustache`, `mustacheRender`/`renderMustache`, `mustacheTokenize`, and `mustacheParse`; the renderer API is documented in `README.md`.
-- Templates and partials are strings. Consumers own file loading.
+- Public BIFs are `mustache`, `mustacheRender` and `mustacheCompile`. The renderer API is documented in `README.md`.
+- Consumers own file loading. Templates are strings. Partials and parents accept strings or zero-argument providers.
 
 ## Commands
 
 | Task | Command | Notes |
 | --- | --- | --- |
-| Install development dependencies | `box install` | Uses the TestBox version pinned in `box.json`. |
-| Run required validation | `box run-script test` | Uses `boxlang` on PATH, `tests/boxlang.json`, and an isolated `tests/.boxlang` home. |
-| Run performance probe | `boxlang --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/benchmarks/MustacheBenchmark.bxs` | Manual and non-gating; never add timing assertions to CI. |
+| Install development dependencies | `box install` | TestBox 7.3.0 is development-only. |
+| Run required validation | `box run-script test` | CommandBox runs the BoxLang CLI with `tests/boxlang.json` and isolated `tests/.boxlang`. For offline runs set `BOXLANG_JAR_PATH` to the installed BoxLang JAR. |
+| Report line coverage | `box run-script coverage` | Covers `bifs/` and `models/`. Writes HTML, LCOV, Cobertura and `summary.md` to `tests/results/coverage`. No threshold. |
+| Run conformance | `box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx --directory=tests.specs.conformance` | Verify 136 core and 58 optional cases across nine bundles. |
+| Check the installed module | `bash tests/consumer/check.sh` | Installs into a temporary modules directory, then switches `BOXLANG_HOME` for Smoke, Readme and all three settings checks. |
+| Compare performance | Follow `CONTRIBUTING.md#measure-performance` for isolated 1.0 and 2.0 runs. | Manual and non-gating. Never add timing assertions to CI. |
 
 ## Architecture
 
 | Owner | Responsibility |
 | --- | --- |
-| `ModuleConfig.bx`; `bifs/` | Module settings and thin public adapters. The render BIF alias shares one lazily configured renderer; `mustache()` creates an isolated renderer/cache. |
-| `models/Mustache.bx` | Render orchestration, escaping, context use, sections, partials, lambdas, inheritance, and parsed-template cache access. |
-| `models/Tokenizer.bx` | Lexing, delimiters, tag positions, and standalone-line recognition. |
-| `models/Parser.bx` | Public AST construction, compact render compilation using source spans, nesting, and container validation. |
-| `models/ContextResolver.bx` | Context-stack and dotted-name lookup; never invoke arbitrary object methods. |
-| `models/ITemplateCache.bx`; `models/TemplateCache.bx` | Injectable cache contract and thread-safe, instance-local LRU policy using exact source/delimiter tuples, including miss coalescing and safe reconfiguration. |
-| `models/StringUtil.bx` | Stateless line-ending and whitespace helpers. |
+| `ModuleConfig.bx` and `bifs/` | One module-owned renderer for render and compile, independent creation through `mustache()`. |
+| `models/Renderer.bx` | Settings validation, compile and render operations, per-call contexts, output buffer and HTML escaping. |
+| `models/TemplateCache.bx` | Per-renderer synchronized LRU for compiled roots, cache statistics and clearing. |
+| `models/CompiledTemplate.bx` | Reusable render operation with a private compiled root. |
+| `models/Scanner.bx` | Tag recognition, source offsets, lines and columns. |
+| `models/Compiler.bx` | Name checks, container matching, source spans and private compiled structure. |
+| `models/ContextResolver.bx` | Data lookup. Never invoke arbitrary object methods. |
 
 ## Rules and validation
 
-- Keep `Tokenizer`, `Parser`, `ContextResolver`, and `StringUtil` stateless. Keep behavior in its owning component and BIFs thin.
-- Use module-qualified imports such as `import bxModules.bxMustache.models.Mustache;`; do not assume application dependency injection.
+- Keep `Scanner`, `Compiler` and `ContextResolver` stateless across calls. Keep behavior in its owning component and BIFs thin.
+- Use module-qualified imports such as `import bxModules.bxMustache.models.Renderer;`. Do not assume application dependency injection.
 - In quoted `.bx`, `.bxm`, or `.bxs` strings, write a literal Mustache section hash as `##` (`"{{##items}}"`). `.mustache` fixtures use normal `{{#items}}` syntax.
 - Preserve LF and CRLF semantics for standalone tags, partial indentation, inheritance, and source positions. Preserve existing `Mustache.*Exception` types unless intentionally changing the public contract.
 - Use native scopes and `bxThread`; protect shared mutable state with `bx:lock`. Cache or synchronization changes require cache and concurrency integration coverage.
-- Put focused component tests in `tests/specs/unit/`, Mustache corpus coverage in `tests/specs/unit/mustache/`, cross-component tests in `tests/specs/integration/`, fixtures in `tests/resources/`, and public BIF checks in `tests/specs/BifSpec.bx`.
+- Test new behavior through public interfaces. Put focused tests in `tests/specs/unit/`, upstream bundles in `tests/specs/conformance/`, cross-component tests in `tests/specs/integration/`, fixtures in `tests/resources/`, and public BIF checks in `tests/specs/BifSpec.bx`.
 - Parsing or rendering changes require the affected Mustache conformance bundle plus the smallest focused regression. Use exact output assertions. Keep the vendored upstream JSON unmodified; record its version in `tests/resources/mustache-spec-manifest.json`. Public API, BIF, registration, or settings changes also require `README.md` and `tests/consumer/` updates as applicable.
-- Before handoff, run `box run-script test`. CI tests BoxLang `latest`, and `snapshot`, then verifies an isolated consumer and module settings. Set a temporary `BOXLANG_HOME` before any consumer package install. Do not publish, deploy, or change external package state unless explicitly requested.
+- Before handoff, run `box run-script test` from the repository root. The runner loads and verifies this checkout directly. Keep sibling worktrees out of module discovery. CI invokes the selected BoxLang CLI directly on `1.20.1`, `latest` and `snapshot` for both the suite and installed consumer.
+- Keep versions in `box.json` and `ModuleConfig.bx` aligned. Ship only the module, package metadata, README, SKILL.md and license. Do not tag, publish, deploy or change external package state unless explicitly requested.
+
+## Agent skills
+
+### Issue tracker
+
+Track issues and specs in GitHub Issues for `tonyjunkes/bx-mustache`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the five default triage labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Use a single-context layout with `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.

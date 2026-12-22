@@ -1,5 +1,3 @@
-import bxModules.bxMustache.models.Mustache;
-
 /**
  * Runs the pinned, unmodified upstream JSON corpus with exact string assertions.
  */
@@ -10,11 +8,8 @@ class extends="testbox.system.BaseSpec" {
 		var fileName = arrayFind( manifest.upstream.optionalModules, categoryName ) ? "~" & categoryName : categoryName;
 		var corpus = jsonDeserialize( fileRead( expandPath( "/tests/resources/mustache-spec/#fileName#.json" ) ) );
 
-		describe( "Mustache #categoryName# spec (#manifest.upstream.tag#)", () => {
-			it( "contains all pinned upstream examples", () => {
-				expect( corpus.tests ).toHaveLength( manifest.categories[ categoryName ] );
-			} );
-
+		// The runner checks each named suite against the manifest, one spec per example.
+		describe( categoryName, () => {
 			for ( var example in corpus.tests ) {
 				it(
 					title = example.name & ": " & example.desc,
@@ -24,7 +19,7 @@ class extends="testbox.system.BaseSpec" {
 						if ( data.category == "lambdas" ) {
 							example.data.lambda = lambdaFor( example.name );
 						}
-						expect( new Mustache().render( example.template, example.data, example.partials ?: {} ) )
+						expect( mustache().render( example.template, example.data, example.partials ?: {} ) )
 							.toBeWithCase( example.expected );
 					}
 				);

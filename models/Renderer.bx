@@ -1,0 +1,464 @@
+import bxModules.bxMustache.models.Compiler;
+import bxModules.bxMustache.models.CompiledTemplate;
+import bxModules.bxMustache.models.ContextResolver;
+import bxModules.bxMustache.models.TemplateCache;
+
+class {
+	variables.compiler = new Compiler();
+	variables.resolver = new ContextResolver();
+
+	/**
+	 * Validate the settings and create a cache for this renderer.
+	 * @cacheEnabled Whether to cache compiled templates automatically.
+	 * @cacheMaxEntries Maximum number of compiled templates to keep.
+	 * @maxExpansionDepth Maximum number of active partial, parent and lambda expansions combined.
+	 */
+	Renderer function init(
+		required any cacheEnabled,
+		required any cacheMaxEntries,
+		required any maxExpansionDepth
+	) {
+		if ( !( arguments.cacheEnabled instanceof "java.lang.Boolean" ) ) {
+			throw( type = "Mustache.ConfigurationException", message = "cacheEnabled must be a boolean." );
+		}
+		var capacity = validateLimit( "cacheMaxEntries", arguments.cacheMaxEntries );
+		final variables.maxExpansionDepth = validateLimit( "maxExpansionDepth", arguments.maxExpansionDepth );
+		final variables.cache = new TemplateCache( arguments.cacheEnabled, capacity );
+		return this;
+	}
+
+	/**
+	 * Require a positive 32-bit integer without rounding fractional values.
+	 * @name Setting name to include in configuration errors.
+	 * @value Uncoerced setting supplied by the caller.
+	 */
+	private numeric function validateLimit( required string name, required any value ) {
+		if ( value instanceof "java.lang.Number" ) {
+			try {
+				// isValid("integer") rounds high-precision fractions through double.
+				var limit = new java:java.math.BigDecimal( value.toString() ).intValueExact();
+				if ( limit > 0 ) {
+					return limit;
+				}
+			} catch ( java.lang.ArithmeticException ignored ) {
+				// Fractional or out of range.
+			} catch ( java.lang.NumberFormatException ignored ) {
+				// Non-finite numeric values.
+			}
+		}
+		throw( type = "Mustache.ConfigurationException", message = "#name# must be a positive integer." );
+	}
+
+	function clearCache() {
+		variables.cache.clear();
+	}
+
+	struct function getCacheStats() {
+		return variables.cache.stats();
+	}
+
+	/**
+	 * Render source using this renderer's cache and expansion limit.
+	 * @template Mustache source text.
+	 * @data Root context for this render.
+	 * @partials Partial and parent names mapped to source strings or zero-argument providers.
+	 */
+	string function render(
+		required string template,
+		any data = {},
+		struct partials = {}
+	) {
+		return execute( compileRoot( arguments.template ), arguments.data, arguments.partials );
+	}
+
+	/**
+	 * Bind a compiled root to this renderer for reuse across calls and threads.
+	 * @template Mustache source text.
+	 */
+	function compile( required string template ) {
+		// Bind the renderer's private scope directly. A closure here also retains the caller.
+		return new CompiledTemplate( variables, compileRoot( arguments.template ) );
+	}
+
+	/**
+	 * Look up or compile a root using the delimiters in effect at the start of the source.
+	 * @source Template text after any indentation adjustments.
+	 * @openDelimiter Initial opening delimiter.
+	 * @closeDelimiter Initial closing delimiter.
+	 * @indentLength Number of characters added to each line to exclude from diagnostic columns.
+	 */
+	private struct function compileRoot(
+		required string source,
+		string openDelimiter = "{{",
+		string closeDelimiter = "}}",
+		numeric indentLength = 0
+	) {
+		// Pass the validated source settings through compilation. Indentation only affects diagnostics.
+		var input = arguments;
+		return variables.cache.getOrCompile( input, () => variables.compiler.compile( input ) );
+	}
+
+	/**
+	 * Create isolated render state and return the completed output.
+	 * @root Compiled root shared across renders.
+	 * @data Root context for this render.
+	 * @partials Partial and parent names mapped to source strings or zero-argument providers.
+	 */
+	private string function execute( required struct root, any data, struct partials ) {
+		var state = {
+			output: stringBuilderNew(), contexts: [ arguments.data ],
+			partials: arguments.partials, depth: 0, overrides: structNew( "casesensitive" ),
+			// Output length just after the latest nonempty value. Recorded once an override
+			// is entered, so that templates without one skip the bookkeeping.
+			trackValues: false, valueEnd: 0
+		};
+		renderNodes( root.children, state );
+		return state.output.toString();
+	}
+
+	/**
+	 * Walk sections and blocks iteratively, appending output in template order.
+	 * @nodes Compiled children to render in the current context.
+	 * @state Per-render context stack, output buffer, partials, overrides and expansion depth.
+	 */
+	private void function renderNodes( required array nodes, required struct state ) {
+		// One frame per active section or block, regardless of item count. Keeping both off the
+		// call stack lets the expansion limit apply before the runtime overflows.
+		var frame = null;
+		var index = 1;
+		var count = nodes.len();
+		var trackValues = state.trackValues;
+		while ( true ) {
+			if ( index > count ) {
+				if ( isNull( local.frame ) ) {
+					return;
+				}
+				if ( frame.item ) {
+					if ( frame.item < frame.itemCount ) {
+						frame.item++;
+						state.contexts[ frame.contextIndex ] = frame.items[ frame.item ];
+						index = 1;
+						continue;
+					}
+					state.contexts.pop();
+				} else if ( frame.keyExists( "block" ) ) {
+					leaveBlock( frame, state );
+				}
+				nodes = frame.nodes;
+				index = frame.index;
+				count = nodes.len();
+				frame = frame.parent;
+				continue;
+			}
+			var node = nodes[ index++ ];
+			if ( node.kind == "text" ) {
+				state.output.append( node.text );
+			} else if ( node.kind == "raw" || node.kind == "variable" ) {
+				var value = variables.resolver.lookup( node.name, state.contexts );
+				if ( isCustomFunction( value ) ) {
+					var start = state.output.length();
+					renderLambda( node, value, state );
+					if ( trackValues && state.output.length() > start ) {
+						state.valueEnd = state.output.length();
+					}
+				} else {
+					var text = scalarText( value );
+					state.output.append( node.kind == "raw" ? text : escapeHtml( text ) );
+					if ( trackValues && len( text ) ) {
+						state.valueEnd = state.output.length();
+					}
+				}
+			} else if ( node.kind == "section" || node.kind == "inverted" ) {
+				var value = variables.resolver.lookup( node.name, state.contexts );
+				if ( isCustomFunction( value ) ) {
+					if ( node.kind == "section" ) {
+						renderLambda( node, value, state );
+					}
+					continue;
+				}
+				var items = sectionItems( value );
+				var inverted = node.kind == "inverted";
+				var itemCount = items.len();
+				if ( inverted ? itemCount : !itemCount ) {
+					continue;
+				}
+				// Inverted sections keep the current context and run just once.
+				frame = {
+					parent: local.frame, nodes: nodes, index: index, items: items,
+					item: inverted ? 0 : 1, itemCount: itemCount, contextIndex: state.contexts.len() + 1
+				};
+				if ( !inverted ) {
+					state.contexts.append( items[ 1 ] );
+				}
+				nodes = node.children;
+				count = nodes.len();
+				index = 1;
+			} else if ( node.kind == "block" ) {
+				frame = { parent: local.frame, nodes: nodes, index: index, item: 0, block: node, overrides: state.overrides };
+				nodes = enterBlock( frame, state );
+				trackValues = state.trackValues;
+				count = nodes.len();
+				index = 1;
+			} else if ( node.kind == "partial" || node.kind == "parent" ) {
+				renderPartial( node, state );
+			}
+		}
+	}
+
+	/**
+	 * Resolve and render a partial or parent, restoring the caller's overrides afterward.
+	 * @node Inclusion tag with a literal name or dynamic selector and any block overrides.
+	 * @state Current render state shared with the included template.
+	 */
+	private void function renderPartial( required struct node, required struct state ) {
+		var name = node.name;
+		if ( node.keyExists( "selector" ) ) {
+			var value = variables.resolver.lookup( node.selector, state.contexts );
+			name = isCustomFunction( value ) ? renderLambda( node, value, state ) : scalarText( value );
+		}
+		if ( !len( name ) || !structKeyExists( state.partials, name ) ) {
+			return;
+		}
+		var partial = state.partials[ name ];
+		// A class also satisfies the struct argument type. Its methods aren't providers.
+		if ( isCustomFunction( partial, "udf" ) && state.partials instanceof "ortus.boxlang.runtime.runnables.IClassRunnable" ) {
+			return;
+		}
+		enterExpansion( state );
+		var inherited = state.overrides;
+		try {
+			if ( node.kind == "parent" ) {
+				// Each argument keeps the substitutions active in the template that wrote it.
+				state.overrides = structNew( "casesensitive" );
+				for ( var key in node.overrides ) {
+					state.overrides[ key ] = { block: node.overrides[ key ], overrides: inherited };
+				}
+				// Substitutions from callers further out win over this layout.
+				structAppend( state.overrides, inherited, true );
+			}
+			var source = isCustomFunction( partial ) ? partial() : partial;
+			// A present null counts as missing, whether stored or returned.
+			if ( isNull( local.source ) ) {
+				return;
+			}
+			var root = compilePartial( name, source, node.indent );
+			renderNodes( root.children, state );
+		} finally {
+			state.overrides = inherited;
+			state.depth--;
+		}
+	}
+
+	/**
+	 * Choose the default content or switch to the override's defining scope.
+	 * @frame Block frame that records where an override starts in the output.
+	 * @state Render state containing the active block overrides.
+	 */
+	private array function enterBlock( required struct frame, required struct state ) {
+		var node = frame.block;
+		if ( !state.overrides.keyExists( node.blockKey ) ) {
+			if ( node.keyExists( "defaultSuffix" ) ) {
+				state.output.append( node.indent );
+			}
+			return node.children;
+		}
+		var override = state.overrides[ node.blockKey ];
+		frame.start = state.output.length();
+		state.trackValues = true;
+		// Names in the content belong to its own template, so it can't replace itself.
+		state.overrides = override.overrides;
+		return blockChildren( override.block, node.indent );
+	}
+
+	/**
+	 * Restore the enclosing overrides and preserve the layout's line ending when needed.
+	 * @frame Block frame with the previous overrides and optional output start position.
+	 * @state Render state tracking the output and the end of the last interpolated value.
+	 */
+	private void function leaveBlock( required struct frame, required struct state ) {
+		var node = frame.block;
+		state.overrides = frame.overrides;
+		if ( !frame.keyExists( "start" ) ) {
+			if ( node.keyExists( "defaultSuffix" ) ) {
+				state.output.append( node.defaultSuffix );
+			}
+			return;
+		}
+		if ( !len( node.ending ?: "" ) || state.output.length() == frame.start ) {
+			return;
+		}
+		// The content's own final LF replaces the layout's. A newline inside a value doesn't count.
+		if ( !state.output.endsWith( char( 10 ) ) || state.output.length() == state.valueEnd ) {
+			state.output.append( node.ending );
+		}
+	}
+
+	/**
+	 * Reuse the override's children or recompile its source at the layout's indentation.
+	 * Adjusting the source leaves newlines inside interpolated values untouched.
+	 * @block Override with its original source span, indentation and delimiters.
+	 * @indent Whitespace prefix at the destination block.
+	 */
+	private array function blockChildren( required struct block, required string indent ) {
+		if ( compare( block.definitionIndent, indent ) == 0 ) {
+			return block.children;
+		}
+		var body = mid( block.source, block.bodyStart, block.bodyLength );
+		// The (?d) flag limits line starts to those after LF, matching the scanner.
+		if ( len( block.definitionIndent ) ) {
+			body = reReplace( body, "(?dm)^" & block.definitionIndent, "", "all" );
+		}
+		if ( len( indent ) ) {
+			body = reReplace( body, "(?dm)^", indent, "all" );
+		}
+		return compileRoot( body, block.openDelimiter, block.closeDelimiter ).children;
+	}
+
+	/**
+	 * Apply standalone indentation before compilation and identify the partial in errors.
+	 * @name Resolved partial or parent name.
+	 * @source Template value supplied directly or returned by a provider.
+	 * @indent Spaces and tabs preceding the standalone inclusion tag.
+	 */
+	private struct function compilePartial(
+		required string name,
+		required any source,
+		required string indent
+	) {
+		try {
+			source = source castAs "string";
+		} catch ( any e ) {
+			throw(
+				type = "Mustache.PartialException",
+				message = "Partial '#name#' must be a string or a function that returns one."
+			);
+		}
+		if ( len( indent ) ) {
+			source = reReplace( source, "(?dm)^", indent, "all" );
+		}
+		try {
+			return compileRoot( source = source, indentLength = len( indent ) );
+		} catch ( Mustache.SyntaxException e ) {
+			throw( type = "Mustache.SyntaxException", message = "Partial '#name#': #e.message#" );
+		}
+	}
+
+	private void function enterExpansion( required struct state ) {
+		if ( state.depth >= variables.maxExpansionDepth ) {
+			throw(
+				type = "Mustache.ExpansionDepthException",
+				message = "Maximum expansion depth of #variables.maxExpansionDepth# exceeded."
+			);
+		}
+		state.depth++;
+	}
+
+	/**
+	 * Render a lambda result in the current context, returning the rendered key for selectors.
+	 * @node Tag that determines the callback arguments, delimiters and escaping rules.
+	 * @callback Function receiving the raw body for sections and no arguments otherwise.
+	 * @state Render state whose output is temporarily buffered for escaped values and selectors.
+	 */
+	private function renderLambda(
+		required struct node,
+		required function callback,
+		required struct state
+	) {
+		var output = state.output;
+		var valueEnd = state.valueEnd;
+		var buffered = node.kind == "variable" || node.keyExists( "selector" );
+		enterExpansion( state );
+		try {
+			var source;
+			var openDelimiter = "{{";
+			var closeDelimiter = "}}";
+			if ( node.kind == "section" ) {
+				source = scalarText( callback( mid( node.source, node.after, node.closeStart - node.after ) ) );
+				openDelimiter = node.openDelimiter;
+				closeDelimiter = node.closeDelimiter;
+			} else {
+				source = scalarText( callback() );
+			}
+			// Literal results are usually computed values. Caching each one would evict real templates.
+			var nodes = find( openDelimiter, source )
+				? compileRoot( source, openDelimiter, closeDelimiter ).children
+				: [ { kind: "text", text: source } ];
+			// Selectors need the rendered key before the selected expansion starts.
+			if ( buffered ) {
+				state.output = stringBuilderNew();
+				state.valueEnd = 0;
+			}
+			renderNodes( nodes, state );
+			if ( node.keyExists( "selector" ) ) {
+				return state.output.toString();
+			}
+			if ( node.kind == "variable" ) {
+				output.append( escapeHtml( state.output.toString() ) );
+			}
+		} finally {
+			if ( buffered ) {
+				state.output = output;
+				state.valueEnd = valueEnd;
+			}
+			state.depth--;
+		}
+	}
+
+	/**
+	 * Produce zero, one or many iteration contexts using Mustache truthiness.
+	 * @value Resolved section value, which may be null.
+	 */
+	private array function sectionItems( any value ) {
+		// Strict comparisons keep nonempty strings such as "no" and "0" truthy.
+		if ( isNull( arguments.value ) || value === false || value === 0 || value === "" ) {
+			return [];
+		}
+		// BoxLang arithmetic returns BigDecimal, which never strictly equals 0.
+		if ( ( value instanceof "java.math.BigDecimal" || value instanceof "java.math.BigInteger" ) && value.signum() == 0 ) {
+			return [];
+		}
+		return isArray( value ) ? value : [ value ];
+	}
+
+	/**
+	 * Convert supported values to unescaped text, leaving null and unsupported objects blank.
+	 * @value Resolved data value or lambda result.
+	 */
+	private string function scalarText( any value ) {
+		if ( isNull( arguments.value ) ) {
+			return "";
+		}
+		if (
+			value instanceof "java.lang.String" || value instanceof "java.lang.Number"
+			|| value instanceof "java.lang.Boolean" || value instanceof "java.util.UUID"
+		) {
+			return toString( value );
+		}
+		// Dates use ISO 8601. SQL dates and times and java.time values already print it.
+		if ( value instanceof "java.time.ZonedDateTime" ) {
+			// Drop the zone name, which isn't part of the standard.
+			return value.toOffsetDateTime().toString();
+		}
+		var isBoxDate = value instanceof "ortus.boxlang.runtime.types.DateTime";
+		if ( value instanceof "java.sql.Date" || value instanceof "java.sql.Time"
+			|| ( !isBoxDate && value instanceof "java.time.temporal.Temporal" ) ) {
+			return value.toString();
+		}
+		if ( isBoxDate || value instanceof "java.util.Date" ) {
+			return dateTimeFormat( value, "yyyy-MM-dd'T'HH:mm:ssXXX" );
+		}
+		return "";
+	}
+
+	private string function escapeHtml( required string value ) {
+		if ( !findOneOf( "&<>""'/", arguments.value ) ) {
+			return arguments.value;
+		}
+		var text = replace( arguments.value, "&", "&amp;", "all" );
+		text = replace( text, "<", "&lt;", "all" );
+		text = replace( text, ">", "&gt;", "all" );
+		text = replace( text, '"', "&quot;", "all" );
+		text = replace( text, "'", "&##x27;", "all" );
+		return replace( text, "/", "&##x2f;", "all" );
+	}
+}

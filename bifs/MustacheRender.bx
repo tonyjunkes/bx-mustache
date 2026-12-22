@@ -1,37 +1,18 @@
-import bxModules.bxMustache.models.Mustache;
-
-/**
- * Renders Mustache template text with the module's shared, configured renderer.
- */
-@BoxBIF( [ "mustacheRender", "renderMustache" ] )
+@BoxBIF( "mustacheRender" )
 class {
 	property name="moduleRecord";
 
-	variables.renderer = new Mustache();
-	variables.cacheConfigured = false;
-	variables.configurationLockName = "Mustache.BIF.Renderer." & replace( createUUID(), "-", "", "all" );
-
-	function invoke( required string template, any view = {}, struct partials = {} ) {
-		return getRenderer().render(
+	/**
+	 * Render a template with the module's shared renderer.
+	 * @template Mustache source text.
+	 * @data Root context for this render.
+	 * @partials Partial and parent names mapped to source strings or zero-argument providers.
+	 */
+	function invoke( required string template, any data = {}, struct partials = {} ) {
+		return variables.moduleRecord.moduleConfig.getBxClass().getRenderer().render(
 			template = arguments.template,
-			view = arguments.view,
+			data = arguments.data,
 			partials = arguments.partials
 		);
-	}
-
-	private Mustache function getRenderer() {
-		if ( !variables.cacheConfigured ) {
-			bx:lock name=variables.configurationLockName type="exclusive" timeout="5" {
-				if ( !variables.cacheConfigured ) {
-					variables.renderer.configureCache(
-						enabled = variables.moduleRecord.settings.cacheEnabled ?: true,
-						maxEntries = variables.moduleRecord.settings.cacheMaxEntries ?: 200
-					);
-					variables.cacheConfigured = true;
-				}
-			}
-		}
-
-		return variables.renderer;
 	}
 }

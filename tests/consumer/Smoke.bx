@@ -1,62 +1,96 @@
-import bxModules.bxMustache.models.Parser as MustacheParser;
-
-class accessors=true {
-	property name="displayName" default="installed module";
-	variables.privateToken = "must stay private";
-
+class {
 	function main() {
-		var result = mustacheRender( "Hello {{name}}!", { name: "installed module" } );
-		if ( compare( result, "Hello installed module!" ) != 0 ) {
-			throw( message = "mustacheRender() did not render the installed module." );
+		var info = getModuleInfo( "bxMustache" );
+		check( info.physicalPath, expandPath( "/.boxlang/modules/bx-mustache" ) );
+		var contents = directoryList( info.physicalPath, false, "name" );
+		check( contents.sort( "textnocase" ).toList(), "bifs,box.json,LICENSE,models,ModuleConfig.bx,README.md,SKILL.md" );
+		var metadata = jsonDeserialize( fileRead( info.physicalPath & "/box.json" ) );
+		check( metadata.type, "boxlang-modules" );
+		check( metadata.boxlang.moduleName, "bxMustache" );
+		check( info.name, metadata.boxlang.moduleName );
+		check( info.version, metadata.version );
+		if ( !structIsEmpty( metadata.dependencies ) ) {
+			throw( message = "The production package must have no dependencies." );
+		}
+		println( "BoxLang #server.boxlang.version# loaded bxMustache #info.version# from #info.physicalPath#." );
+
+		var registered = info.bifs;
+		if ( registered.len() != 3 ) {
+			throw( message = "Unexpected bxMustache BIFs: #registered.toList()#" );
+		}
+		for ( var name in [ "mustache", "mustacheRender", "mustacheCompile" ] ) {
+			if ( !registered.findNoCase( name ) ) {
+				throw( message = "Missing BIF #name#" );
+			}
 		}
 
-		if ( compare( renderMustache( "{{name}}", { name: "alias" } ), "alias" ) != 0 ) {
-			throw( message = "renderMustache() alias was not registered." );
-		}
+		var source = "Hello {{name}}!";
+		check( mustacheRender( template = source, data = { name: "Ada" }, partials = {} ), "Hello Ada!" );
+		var greeting = mustacheCompile( template = source );
+		check( greeting.render( data = { name: "Ada" }, partials = {} ), "Hello Ada!" );
+		check( greeting.render( { name: "Grace" } ), "Hello Grace!" );
+		check( mustacheRender( "{{ users.2.name }}", { users: [ { name: "Ada" }, { name: "Grace" } ] } ), "Grace" );
+		var roster = mustacheCompile( "{{##names}}[{{.}}]{{/names}}{{^names}}Nobody{{/names}}" );
+		check( roster.render( { names: [ "Ada", "Grace" ] } ), "[Ada][Grace]" );
+		check( roster.render( { names: [] } ), "Nobody" );
+		var card = mustacheCompile( "Hello {{>label}}!" );
+		check( card.render( { user: "Ada" }, { label: "{{user}}" } ), "Hello Ada!" );
+		check( card.render( { user: "Grace" }, { label: () => "<b>{{user}}</b>" } ), "Hello <b>Grace</b>!" );
+		check( mustacheRender( "{{>getBroken}}|{{<*key}}{{/*key}}", { key: "getBroken" }, this ), "|" );
 
-		var renderer = mustache( cacheMaxEntries = 1 );
-		if ( structKeyExists( renderer, "getCache" ) || structKeyExists( renderer, "setParser" ) ) {
-			throw( message = "Renderer properties exposed internal collaborators." );
-		}
-		if ( renderer.render( "{{engine.cache}}|{{engine.parser}}", { engine: renderer } ) != "|" ) {
-			throw( message = "Renderer properties leaked through template lookup." );
-		}
-		if ( compare( renderer.render( "{{item.displayName}}|{{item.variablesScope.privateToken}}", { item: this } ), "installed module|" ) != 0 ) {
-			throw( message = "Native property lookup failed or exposed private state." );
-		}
-		var template = "{{$body}}#char( 10 )#{{name}}#char( 10 )#{{/body}}#char( 10 )#Tail";
-		if ( compare( mustacheRender( template, { name: "Ada" } ), "Ada#char( 10 )#Tail" ) != 0 ) {
-			throw( message = "Standalone inheritance lost following content." );
-		}
-		var ast = mustacheParse( mustacheTokenize( "{{name}}" ), "{{name}}" );
-		if ( arrayLen( ast ) != 1 || compare( ast[ 1 ].name, "name" ) != 0 ) {
-			throw( message = "Tokenizer/parser BIFs did not round-trip." );
-		}
-		if ( structKeyExists( new MustacheParser(), "buildNameParts" ) ) {
-			throw( message = "Parser exposed an internal name-splitting helper." );
-		}
-		var sectionSource = "{{##wrap}}Hello {{name}}{{/wrap}}";
-		var sectionAst = mustacheParse( mustacheTokenize( sectionSource ), sectionSource );
-		if ( compare( sectionAst[ 1 ].rawText, "Hello {{name}}" ) != 0 ) {
-			throw( message = "Public parsing did not preserve raw section text." );
-		}
-		var lambdaView = { name: "Ada", wrap: ( text, render ) => render( text ) };
-		if ( compare( renderer.render( sectionSource, lambdaView ), "Hello Ada" ) != 0 ) {
-			throw( message = "Compiled section source did not reach the lambda." );
-		}
-		var buffer = new java.lang.StringBuilder( "abc" );
-		if ( renderer.render( "{{buffer.reverse}}", { buffer: buffer } ) != "" || buffer.toString() != "abc" ) {
-			throw( message = "Template lookup invoked an arbitrary Java method." );
-		}
-		if ( renderer.render( "{{user.profile.name}}", { user: { profile: null } } ) != "" ) {
-			throw( message = "Null intermediate paths did not render as missing." );
-		}
-		renderer.render( "first" );
-		renderer.render( "second" );
-		if ( renderer.getCacheStats().currentEntries != 1 ) {
-			throw( message = "mustache() did not configure the renderer cache." );
-		}
+		var page = mustacheCompile( "{{<layout}}{{$body}}Hello {{name}}{{/body}}{{/layout}}" );
+		var layouts = { layout: "<main>{{$body}}Welcome{{/body}}</main>" };
+		check( page.render( { name: "Ada" }, layouts ), "<main>Hello Ada</main>" );
+		check( mustacheRender( "{{>layout}}", {}, layouts ), "<main>Welcome</main>" );
+		check( page.render(), "" );
 
-		writeOutput( "bx-mustache installed consumer passed" );
+		var dynamicPage = mustacheCompile( "{{< * layout }}{{$body}}{{>*choice}}{{/body}}{{/*layout}}" );
+		check( dynamicPage.render(
+			{ layout: () => "main", choice: () => "card", name: "Ada" },
+			{ main: "<main>{{$body}}{{/body}}</main>", card: "{{name}}" }
+		), "<main>Ada</main>" );
+
+		var message = mustacheCompile( "{{greeting}} {{##wrap}}{{name}}{{/wrap}}" );
+		check( message.render( {
+			name: "Ada",
+			greeting: () => "Hello",
+			wrap: ( text ) => "<b>" & text & "</b>"
+		} ), "Hello <b>Ada</b>" );
+
+		var day = createObject( "java", "java.time.LocalDate" ).of( 2026, 12, 21 );
+		check( mustacheRender( "{{day}}", { day: day } ), "2026-12-21" );
+
+		var renderer = mustache( cacheEnabled = false, cacheMaxEntries = 1, maxExpansionDepth = 2 );
+		try {
+			mustache( cacheMaxEntries = 1.0000000000000001 );
+			throw( message = "Accepted a fractional cache limit." );
+		} catch ( Mustache.ConfigurationException expected ) {}
+		check( renderer.render( template = source, data = { name: "A&B" } ), "Hello A&amp;B!" );
+		check( renderer.compile( "{{{name}}}|{{& name}}" ).render( { name: "<Ada>" } ), "<Ada>|<Ada>" );
+		check( renderer.render( "{{>a}}", {}, { a: "{{>b}}", b: "OK" } ), "OK" );
+		try {
+			renderer.render( "{{>a}}", {}, { a: "{{>a}}" } );
+			throw( message = "Recursive partial exceeded the configured expansion depth." );
+		} catch ( Mustache.ExpansionDepthException expected ) {}
+		try {
+			renderer.render( "{{>a}}", {}, { a: [ "x" ] } );
+			throw( message = "Accepted an array as partial source." );
+		} catch ( Mustache.PartialException expected ) {}
+		try {
+			mustacheCompile( "{{##items}}{{/Items}}" );
+			throw( message = "Compilation accepted mismatched names." );
+		} catch ( Mustache.SyntaxException expected ) {}
+
+		println( "bx-mustache installed consumer passed" );
+	}
+
+	function getBroken() {
+		throw( message = "Selected a class method as a partial provider." );
+	}
+
+	private function check( required string actual, required string expected ) {
+		if ( compare( arguments.actual, arguments.expected ) != 0 ) {
+			throw( message = "Expected [#arguments.expected#], received [#arguments.actual#]" );
+		}
 	}
 }

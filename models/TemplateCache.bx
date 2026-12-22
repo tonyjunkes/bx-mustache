@@ -1,158 +1,94 @@
-import java.util.List;
-import java.util.LinkedHashMap;
+import java:java.util.List;
 
-/**
- * Thread-safe, in-memory LRU cache for parsed template ASTs.
- *
- * An access-ordered Java map stores exact source/delimiter tuples and recency.
- * BoxLang locks protect reads and writes, including hits that update recency.
- * Tuple keys retain source strings instead of copying them. The cache remains
- * instance-local so isolated renderers do not share lifecycle or eviction state.
- */
-@accessors( false )
-class implements="ITemplateCache" {
-	property name="cacheMaxEntries" type="numeric" default=200;
-	property name="cacheEnabled" type="boolean" default=true;
-	property name="cacheGeneration" type="numeric" default=0;
+class {
+	variables.hits = 0;
+	variables.misses = 0;
+	variables.evictions = 0;
 
-	final variables.entries = new LinkedHashMap( 16, 0.75, true );
-	final variables.cacheLockName = "Mustache.TemplateCache.#replace( createUUID(), "-", "", "all" )#";
+	TemplateCache function init( required boolean enabled, required numeric maxEntries ) {
+		final variables.enabled = arguments.enabled;
+		final variables.maxEntries = arguments.maxEntries;
+		// Access order gives exact, case-sensitive keys and LRU promotion on every get.
+		final variables.entries = new java:java.util.LinkedHashMap( 16, 0.75, true );
+		final variables.lockName = "bxMustache.cache." & createUUID();
+		return this;
+	}
 
-	public void function configure(
-		boolean enabled = true,
-		numeric maxEntries = 200
-	) {
-		bx:lock name=variables.cacheLockName type="exclusive" timeout="5" {
-			variables.cacheEnabled = arguments.enabled;
-			variables.cacheMaxEntries = max( 1, int( arguments.maxEntries ) );
-			variables.cacheGeneration++;
+	/**
+	 * Reuse a compiled root or coordinate compilation for callers requesting the same key.
+	 * @input Compilation settings keyed by exact source and both starting delimiters.
+	 * @compile Zero-argument callback that builds the root on a miss or when caching is disabled.
+	 */
+	struct function getOrCompile( required struct input, required function compile ) {
+		if ( !variables.enabled ) {
+			return arguments.compile();
+		}
 
-			if ( !variables.cacheEnabled ) {
-				resetState();
-			} else {
-				evictIfNeeded();
+		// Keep exact string equality without copying and hashing the entire source on every hit.
+		var key = List::of( input.source, input.openDelimiter, input.closeDelimiter );
+		var root = lookup( key );
+		if ( !isNull( local.root ) ) {
+			return root;
+		}
+		// Compile outside the cache lock so that a large template doesn't hold up cached renders.
+		// Callers wanting the same source share a lock and compile it once. A fixed set of names bounds the locks.
+		var stripe = abs( key.hashCode() % 64 );
+		bx:lock name="#variables.lockName#.compile.#stripe#" type="exclusive" timeout=30 {
+			root = lookup( key, true );
+			if ( isNull( local.root ) ) {
+				root = arguments.compile();
+				store( key, root );
 			}
+			return root;
 		}
 	}
 
-	public void function clear() {
-		bx:lock name=variables.cacheLockName type="exclusive" timeout="5" {
-			variables.cacheGeneration++;
-			resetState();
+	/**
+	 * Promote a cache hit and update the counters under the cache lock.
+	 * @key Exact source and delimiter combination.
+	 * @countMiss Count a miss only on the second lookup, after acquiring the compilation lock.
+	 */
+	private any function lookup( required any key, boolean countMiss = false ) {
+		bx:lock name=variables.lockName type="exclusive" timeout=30 {
+			var root = variables.entries.get( key );
+			if ( !isNull( local.root ) ) {
+				variables.hits++;
+			} else if ( countMiss ) {
+				variables.misses++;
+			}
+			return local.root;
 		}
 	}
 
-	public struct function getStats() {
-		var stats = {};
-		bx:lock name=variables.cacheLockName type="readonly" timeout="5" {
-			stats = {
-				enabled: variables.cacheEnabled,
-				maxEntries: variables.cacheMaxEntries,
-				currentEntries: variables.entries.size()
+	private void function store( required any key, required struct root ) {
+		bx:lock name=variables.lockName type="exclusive" timeout=30 {
+			while ( variables.entries.size() >= variables.maxEntries ) {
+				variables.entries.pollFirstEntry();
+				variables.evictions++;
+			}
+			variables.entries.put( key, root );
+		}
+	}
+
+	function clear() {
+		bx:lock name=variables.lockName type="exclusive" timeout=30 {
+			variables.entries.clear();
+			variables.hits = 0;
+			variables.misses = 0;
+			variables.evictions = 0;
+		}
+	}
+
+	struct function stats() {
+		bx:lock name=variables.lockName type="readonly" timeout=30 {
+			return {
+				enabled: variables.enabled,
+				maxEntries: variables.maxEntries,
+				currentEntries: variables.entries.size(),
+				hits: variables.hits,
+				misses: variables.misses,
+				evictions: variables.evictions
 			};
 		}
-		return stats;
 	}
-
-	public array function getOrSet(
-		required string template,
-		required string openDelimiter,
-		required string closeDelimiter,
-		required function parseFn
-	) {
-		var cacheKey = [];
-		var cachedAst = [];
-		var hasCached = false;
-		var cacheEnabled = false;
-
-		// A hit is moved to the tail, so this must be exclusive.
-		bx:lock name=variables.cacheLockName type="exclusive" timeout="5" {
-			cacheEnabled = variables.cacheEnabled;
-			if ( cacheEnabled ) {
-				cacheKey = buildKey( arguments.template, arguments.openDelimiter, arguments.closeDelimiter );
-				if ( variables.entries.containsKey( cacheKey ) ) {
-					hasCached = true;
-					cachedAst = variables.entries.get( cacheKey );
-				}
-			}
-		}
-
-		if ( !cacheEnabled ) {
-			return arguments.parseFn( arguments.template, arguments.openDelimiter, arguments.closeDelimiter );
-		}
-
-		if ( hasCached ) {
-			return cachedAst;
-		}
-
-		// Coalesce only identical misses. Different templates retain parallelism.
-		var keyLockName = "#variables.cacheLockName#.key.#cacheKey.hashCode()#";
-		var result = [];
-		var hasResult = false;
-
-		bx:lock name=keyLockName type="exclusive" timeout="5" {
-			var currentGeneration = 0;
-			var currentEnabled = false;
-
-			bx:lock name=variables.cacheLockName type="exclusive" timeout="5" {
-				currentEnabled = variables.cacheEnabled;
-				currentGeneration = variables.cacheGeneration;
-				if ( currentEnabled && variables.entries.containsKey( cacheKey ) ) {
-					result = variables.entries.get( cacheKey );
-					hasResult = true;
-				}
-			}
-
-			if ( !hasResult ) {
-				if ( !currentEnabled ) {
-					result = arguments.parseFn( arguments.template, arguments.openDelimiter, arguments.closeDelimiter );
-					hasResult = true;
-				} else {
-					var ast = arguments.parseFn( arguments.template, arguments.openDelimiter, arguments.closeDelimiter );
-					result = ast;
-					hasResult = true;
-
-					bx:lock name=variables.cacheLockName type="exclusive" timeout="5" {
-						if (
-							variables.cacheEnabled &&
-							variables.cacheGeneration == currentGeneration
-						) {
-							if ( !variables.entries.containsKey( cacheKey ) ) {
-								variables.entries.put( cacheKey, ast );
-							}
-							evictIfNeeded();
-						}
-					}
-				}
-			}
-		}
-
-		return result;
-	}
-
-	private void function resetState() {
-		variables.entries.clear();
-	}
-
-	private any function buildKey(
-		required string template,
-		required string openDelimiter,
-		required string closeDelimiter
-	) {
-		// List equality compares all three strings case-sensitively, including on
-		// hash collisions. Reused Java strings also reuse their computed hashes.
-		return List::of( arguments.template, arguments.openDelimiter, arguments.closeDelimiter );
-	}
-
-	private void function evictIfNeeded() {
-		var excess = variables.entries.size() - variables.cacheMaxEntries;
-		if ( excess <= 0 ) {
-			return;
-		}
-
-		for ( var i = 1; i <= excess; i++ ) {
-			variables.entries.pollFirstEntry();
-		}
-	}
-
 }

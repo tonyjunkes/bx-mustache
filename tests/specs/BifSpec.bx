@@ -1,26 +1,48 @@
 class extends="testbox.system.BaseSpec" {
 	function run() {
 		describe( "bx-mustache BIFs", () => {
-			it( "renders templates through the shared BIF", () => {
-				expect( mustacheRender( "Hello {{name}}!", { name: "BoxLang" } ) )
-					.toBe( "Hello BoxLang!" );
-				expect( renderMustache( "{{name}}", { name: "Alias" } ) ).toBe( "Alias" );
+			it( "renders a greeting with named data and preserves literal text", () => {
+				expect( mustacheRender( template = "Hello {{ name }}!", data = { name: "Ada" }, partials = {} ) )
+					.toBeWithCase( "Hello Ada!" );
 			} );
 
-			it( "creates isolated renderers through mustache", () => {
-				var renderer = mustache( cacheMaxEntries = 1 );
-				renderer.render( "first" );
-				renderer.render( "second" );
-
-				expect( renderer.getCacheStats().currentEntries ).toBe( 1 );
+			it( "escapes all six HTML characters only in ordinary interpolation", () => {
+				var raw = '&<>"' & char( 39 ) & "/{{name}}";
+				expect( mustacheRender( "{{html}}|{{{html}}}|{{& html }}", { html: raw, name: "Ada" } ) )
+					.toBeWithCase( "&amp;&lt;&gt;&quot;&##x27;&##x2f;{{name}}|" & raw & "|" & raw );
 			} );
 
-			it( "exposes tokenizer and parser inspection BIFs", () => {
-				var tokens = mustacheTokenize( "Hello {{name}}" );
-				var ast = mustacheParse( tokens, "Hello {{name}}" );
+			it( "reuses a compiled root with fresh data on every call", () => {
+				var greeting = mustacheCompile( template = "Hello {{name}}!" );
+				expect( greeting.render( data = { name: "Ada" }, partials = {} ) ).toBeWithCase( "Hello Ada!" );
+				expect( greeting.render( { name: "Grace" } ) ).toBeWithCase( "Hello Grace!" );
+				expect( greeting.render() ).toBeWithCase( "Hello !" );
+				expect( mustacheCompile( "" ).render() ).toBeWithCase( "" );
+				expect( mustacheCompile( "plain {text}" ).render() ).toBeWithCase( "plain {text}" );
+			} );
 
-				expect( tokens[ 2 ].name ).toBe( "name" );
-				expect( ast[ 2 ].type ).toBe( "variable" );
+			it( "creates independent renderers with the same render and compile operations", () => {
+				var first = mustache( cacheEnabled = false, cacheMaxEntries = 1, maxExpansionDepth = 2 );
+				var second = mustache();
+				expect( first ).notToBeSameInstanceAs( second );
+				var source = "Hello {{name}}!";
+				var data = { name: "A&B" };
+				var expected = "Hello A&amp;B!";
+				expect( first.render( template = source, data = data, partials = {} ) ).toBeWithCase( expected );
+				expect( second.compile( template = source ).render( data ) ).toBeWithCase( expected );
+				expect( mustacheRender( source, data ) ).toBeWithCase( expected );
+				expect( mustacheCompile( source ).render( data ) ).toBeWithCase( expected );
+			} );
+
+			it( "retires the alias, inspection functions and reconfiguration API", () => {
+				var functions = getFunctionList();
+				for ( var name in [ "renderMustache", "mustacheTokenize", "mustacheParse" ] ) {
+					expect( structKeyExists( functions, name ) ).toBeFalse( name );
+				}
+				var renderer = mustache();
+				for ( var name in [ "tokenize", "parse", "configureCache", "setParser", "setCache" ] ) {
+					expect( structKeyExists( renderer, name ) ).toBeFalse( name );
+				}
 			} );
 		} );
 	}

@@ -1,6 +1,6 @@
 {
     "name":"bx-mustache",
-    "version":"1.0.0",
+    "version":"2.0.0",
     "author":"Tony Junkes",
     "homepage":"https://github.com/tonyjunkes/bx-mustache",
     "documentation":"https://github.com/tonyjunkes/bx-mustache",
@@ -10,7 +10,7 @@
     },
     "bugs":"https://github.com/tonyjunkes/bx-mustache/issues",
     "slug":"bx-mustache",
-    "shortDescription":"A Mustache-inspired template engine for BoxLang",
+    "shortDescription":"A Mustache-inspired template engine for BoxLang.",
     "type":"boxlang-modules",
     "keywords":[
         "boxlang",
@@ -18,7 +18,7 @@
         "mustache"
     ],
     "boxlang":{
-        "minimumVersion":"1.17.5",
+        "minimumVersion":"1.20.1",
         "moduleName":"bxMustache"
     },
     "private":false,
@@ -26,12 +26,12 @@
     "license":[
         {
             "type":"MIT",
-            "URL":"https://github.com/tonyjunkes/bx-mustache/LICENSE"
+            "URL":"https://github.com/tonyjunkes/bx-mustache/blob/main/LICENSE"
         }
     ],
     "dependencies":{},
     "devDependencies":{
-        "testbox":"7.1.0+20"
+        "testbox":"7.3.0"
     },
     "installPaths":{
         "testbox":"testbox/"
@@ -40,10 +40,16 @@
         "**/.*",
         "testbox/**",
         "tests/**",
-        "docs/**/*.*",
-        "AGENTS.md"
+        "docs/**",
+        "logs/**",
+        "modules/**",
+        "boxlang_modules/**",
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "GLOSSARY.md"
     ],
     "scripts":{
-        "test":"boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx"
+        "test":"boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Runner.bx",
+        "coverage":"boxlang cli --bx-home tests/.boxlang --bx-config tests/coverage.json tests/Runner.bx --coverage"
     }
 }

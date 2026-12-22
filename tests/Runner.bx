@@ -1,14 +1,121 @@
 class {
 	function main( args = [] ) {
+		// Load this checkout directly so sibling worktrees cannot shadow it.
+		var checkout = new java:java.io.File( expandPath( "/" ) );
+		getBoxRuntime().getModuleService().loadModule( checkout.toPath() );
+		var info = getModuleInfo( "bxMustache" );
+		println( "BoxLang #server.boxlang.version# loaded bxMustache #info.version# from #info.physicalPath#." );
+		if ( !checkout.getCanonicalFile().equals( new java:java.io.File( info.physicalPath ).getCanonicalFile() ) ) {
+			throw( type = "Mustache.TestFailure", message = "Expected bxMustache from #checkout.getPath()#." );
+		}
+
+		var directory = server.cli.parsed.options[ "directory" ] ?: "tests.specs";
+		var coverageEnabled = server.cli.parsed.options[ "coverage" ] ?: false;
+		var coverageDir = checkout.getCanonicalPath() & "/tests/results/coverage";
 		var suite = new testbox.system.TestBox(
-			directory = server.cli.parsed.options[ "directory" ] ?: "tests.specs",
-			reporter = "console"
+			directory = directory,
+			reporter = "console",
+			options = coverageEnabled ? { coverage: coverageOptions( checkout.getCanonicalPath(), coverageDir ) } : {}
 		);
 		println( suite.run() );
 		var results = suite.getResult();
+		if ( coverageEnabled ) {
+			reportCoverage( results, coverageDir );
+		}
+		// Verify discovery and exact counts across all nine upstream categories.
+		if ( directory == "tests.specs" || directory == "tests.specs.conformance" ) {
+			verifyConformance( results.getBundleStats() );
+		}
 		// TestBox reports failures without setting the CLI process exit status.
 		if ( results.getTotalFail() > 0 || results.getTotalError() > 0 || results.getTotalSpecs() == 0 ) {
 			throw( type = "Mustache.TestFailure", message = "The test suite failed, errored, or discovered no tests." );
 		}
+	}
+
+	private struct function coverageOptions( required string root, required string outputDir ) {
+		return {
+			enabled: true,
+			pathToCapture: root,
+			// The leading slash keeps same-named folders inside testbox/ out of the report.
+			// ModuleConfig.bx runs before TestBox starts capturing. The installed consumer covers it.
+			whitelist: "/bifs/**,/models/**",
+			cobertura: { XMLOutputPath: outputDir & "/cobertura.xml" },
+			lcov: { outputPath: outputDir & "/lcov.info" },
+			browser: { outputDir: outputDir & "/html" }
+		};
+	}
+
+	private function reportCoverage( required any results, required string outputDir ) {
+		// TestBox silently skips coverage when the runtime was started without its profiler.
+		if ( !results.getCoverageEnabled() ) {
+			throw( type = "Mustache.TestFailure", message = "No coverage captured. Start BoxLang with --bx-config tests/coverage.json." );
+		}
+		var data = results.getCoverageData();
+		var summary = [ "| File | Covered | Lines | Missed |", "| --- | ---: | ---: | --- |" ];
+		for ( var file in data.qryData ) {
+			if ( len( file.compileError ) ) {
+				throw( type = "Mustache.TestFailure", message = "Coverage failed for #file.relativeFilePath#: #file.compileError#" );
+			}
+			var missed = structKeyArray( file.lineData ).filter( ( line ) => file.lineData[ line ] == 0 ).sort( "numeric" );
+			summary.append( coverageRow( file.relativeFilePath, file.numCoveredLines, file.numExecutableLines, missed.toList( ", " ) ) );
+		}
+		summary.append( coverageRow( "Total", data.stats.totalCoveredLines, data.stats.totalExecutableLines, "" ) );
+		var report = summary.toList( char( 10 ) ) & char( 10 );
+		fileWrite( outputDir & "/summary.md", report );
+		println( report );
+		println( "Coverage reports: #outputDir#" );
+	}
+
+	private string function coverageRow(
+		required string name, required numeric covered, required numeric executable, required string missed
+	) {
+		var percent = executable ? numberFormat( covered / executable * 100, "0.0" ) : "100.0";
+		return "| #name# | #percent#% | #covered#/#executable# | #missed# |";
+	}
+
+	private function verifyConformance( required array bundles ) {
+		var manifest = jsonDeserialize( fileRead( expandPath( "/tests/resources/mustache-spec-manifest.json" ) ) );
+		var remaining = manifest.categories;
+		var outstanding = [];
+		var core = 0;
+		var optional = 0;
+		for ( var bundle in arguments.bundles ) {
+			if ( !bundle.path.startsWith( "tests.specs.conformance." ) ) {
+				continue;
+			}
+			if ( arrayLen( bundle.suiteStats ) != 1 ) {
+				throw( type = "Mustache.TestFailure", message = "Expected one conformance category in #bundle.path#." );
+			}
+			var category = bundle.suiteStats[ 1 ].name;
+			if ( !structKeyExists( remaining, category ) ) {
+				throw( type = "Mustache.TestFailure", message = "Unexpected or duplicate conformance category: #category#" );
+			}
+			if ( bundle.totalSpecs != remaining[ category ] || bundle.totalSkipped > 0 ) {
+				throw(
+					type = "Mustache.TestFailure",
+					message = "Expected #remaining[ category ]# #category# examples, found #bundle.totalSpecs# with #bundle.totalSkipped# skipped."
+				);
+			}
+			println( "Mustache #category# passed #bundle.totalPass# of #bundle.totalSpecs#." );
+			if ( bundle.totalPass != remaining[ category ] ) {
+				outstanding.append( category );
+			}
+			if ( arrayFind( manifest.upstream.optionalModules, category ) ) {
+				optional += bundle.totalPass;
+			} else {
+				core += bundle.totalPass;
+			}
+			structDelete( remaining, category );
+		}
+		if ( !structIsEmpty( remaining ) ) {
+			throw( type = "Mustache.TestFailure", message = "Missing conformance categories: #structKeyList( remaining )#" );
+		}
+		if ( outstanding.len() || core + optional != manifest.upstream.cases ) {
+			throw(
+				type = "Mustache.TestFailure",
+				message = "Passed #core + optional# of #manifest.upstream.cases# upstream examples. Outstanding categories: #outstanding.toList( ', ' )#."
+			);
+		}
+		println( "Mustache #manifest.upstream.tag# passed #core# core and #optional# optional examples." );
 	}
 }

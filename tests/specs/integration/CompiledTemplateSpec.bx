@@ -1,0 +1,100 @@
+import java:java.util.concurrent.TimeUnit;
+
+class extends="testbox.system.BaseSpec" {
+	function run() {
+		describe( "Compiled template isolation", () => {
+			it( "isolates reentrant provider failures and recovers on the same worker", () => {
+				var source = "{{name}}[{{>part}}]{{name}}";
+				var compiled = mustacheCompile( source );
+				var overlap = new java:java.util.concurrent.CyclicBarrier( 8 );
+				var names = [];
+				for ( var i = 1; i <= 8; i++ ) {
+					var name = "reenter_" & createUUID();
+					names.append( name );
+					thread action="run" name=name ordinal=i source=source compiled=compiled overlap=overlap {
+						var id = attributes.ordinal;
+						var data = { name: "outer" & id };
+						var partials = { part: function() {
+							return mustacheRender( attributes.source, { name: "inner" & id }, {
+								part: function() {
+									attributes.overlap.await( 10, TimeUnit.SECONDS );
+									if ( id % 2 ) {
+										throw( type = "App.PartError", message = "failed " & id );
+									}
+									return "ok";
+								}
+							} );
+						} };
+						try {
+							thread.first = attributes.compiled.render( data, partials );
+						} catch ( App.PartError e ) {
+							thread.first = e.message;
+						}
+						thread.next = attributes.compiled.render( data, { part: "retry" & id } );
+					};
+				}
+				thread action="join" name=arrayToList( names ) timeout=15000;
+				for ( var i = 1; i <= names.len(); i++ ) {
+					var worker = bxThread[ names[ i ] ];
+					expect( worker.first ).toBeWithCase( i % 2 ? "failed #i#" : "outer#i#[inner#i#[ok]inner#i#]outer#i#" );
+					expect( worker.next ).toBeWithCase( "outer#i#[retry#i#]outer#i#" );
+				}
+			} );
+
+			it( "shares the expansion limit across lambda results and partials", () => {
+				var template = mustache( maxExpansionDepth = 3 ).compile( "{{label}}" );
+				var data = {
+					name: "A&B",
+					label: () => "{{>card}}",
+					wrap: ( text ) => "[" & text & "]"
+				};
+				var partials = { card: "{{##wrap}}{{&name}}{{/wrap}}" };
+				expect( template.render( data, partials ) ).toBeWithCase( "[A&amp;B]" );
+				partials.card = "{{##wrap}}{{>extra}}{{/wrap}}";
+				partials.extra = "too deep";
+				expect( () => template.render( data, partials ) ).toThrow( type = "Mustache.ExpansionDepthException" );
+			} );
+
+			it( "keeps partial sources and depth local to concurrent renders of one compiled template", () => {
+				var card = mustache( maxExpansionDepth = 1 ).compile( "{{>row}}/{{>row}}" );
+				var names = [];
+				for ( var i = 1; i <= 8; i++ ) {
+					var name = "card_" & createUUID();
+					names.append( name );
+					thread action="run" name=name card=card ordinal=i {
+						var row = "T" & attributes.ordinal & ":{{value}}";
+						thread.outputText = attributes.card.render( { value: attributes.ordinal }, { row: row } );
+					};
+				}
+				thread action="join" name=arrayToList( names ) timeout=10000;
+				for ( var i = 1; i <= names.len(); i++ ) {
+					expect( bxThread[ names[ i ] ].outputText ).toBeWithCase( "T#i#:#i#/T#i#:#i#" );
+				}
+			} );
+
+			it( "renders the same compiled root concurrently with distinct inputs", () => {
+				var greeting = mustacheCompile( "Hello {{name}}! {{{name}}}" );
+				var names = [];
+				for ( var i = 1; i <= 8; i++ ) {
+					var name = "greeting_" & createUUID();
+					names.append( name );
+					thread action="run" name=name greeting=greeting ordinal=i {
+						thread.results = [];
+						for ( var j = 1; j <= 10; j++ ) {
+							var value = attributes.ordinal & "&" & j;
+							thread.results.append( attributes.greeting.render( { name: value } ) );
+						}
+					};
+				}
+				thread action="join" name=arrayToList( names ) timeout=10000;
+				for ( var i = 1; i <= names.len(); i++ ) {
+					var worker = bxThread[ names[ i ] ];
+					expect( worker.results ).toHaveLength( 10 );
+					for ( var j = 1; j <= 10; j++ ) {
+						expect( worker.results[ j ] ).toBeWithCase( "Hello #i#&amp;#j#! #i#&#j#" );
+					}
+				}
+			} );
+		} );
+	}
+}

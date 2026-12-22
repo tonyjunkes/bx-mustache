@@ -1,148 +1,68 @@
-import bxModules.bxMustache.models.Mustache as MustacheRenderer;
-import bxModules.bxMustache.models.ContextResolver as MustacheContextResolver;
-import tests.resources.DynamicLookupFixture as DynamicLookupFixtureClass;
-import tests.resources.AccessorLookupFixture as AccessorLookupFixtureClass;
+import tests.resources.AccessorLookupFixture;
+import tests.resources.DynamicLookupFixture;
 
-/**
- * ContextResolver BDD Test
- */
 class extends="testbox.system.BaseSpec" {
-	function run( testResults, testBox ){
-		describe( "ContextResolver", function(){
-			beforeEach( function(){
-				variables.resolver = new MustacheContextResolver();
+	function run() {
+		describe( "Context lookup through interpolation", () => {
+			it( "respects key case at each step and keeps Unicode and punctuation in padded names", () => {
+				var user = structNew( "casesensitive" );
+				user[ "Prénom-1" ] = "Ada";
+				user[ "prénom-1" ] = "Grace";
+				expect( mustacheRender( "{{ USER.Prénom-1 }}|{{user.prénom-1}}|{{user.PRÉNOM-1}}", { user: user } ) )
+					.toBeWithCase( "Ada|Grace|" );
 			} );
 
-			describe( "lookup()", function(){
-				it( "returns the current context for dot lookups", function(){
-					var result = variables.resolver.lookup( ".", [ "root", "current" ] );
+			it( "renders scalar current contexts as text and leaves complex values empty in every interpolation form", () => {
+				var template = mustacheCompile( "{{.}}|{{{.}}}|{{& .}}" );
+				expect( template.render( true ) ).toBeWithCase( "true|true|true" );
+				expect( template.render( false ) ).toBeWithCase( "false|false|false" );
+				expect( template.render( "NO" ) ).toBeWithCase( "NO|NO|NO" );
+				expect( template.render( 0 ) ).toBeWithCase( "0|0|0" );
+				for ( var data in [ null, [ 1 ], { name: "Ada" }, new DynamicLookupFixture(), queryNew( "id", "integer", [ [ 1 ] ] ) ] ) {
+					expect( template.render( data ) ).toBeWithCase( "||" );
+				}
+			} );
 
-					expect( result.found ).toBeTrue();
-					expect( result.value ).toBe( "current" );
-				} );
+			it( "resolves the current context and falls back to parent names", () => {
+				expect( mustacheRender( "{{##items}}{{.}}:{{title}}{{/items}}", { title: "Team", items: [ "Ada" ] } ) )
+					.toBeWithCase( "Ada:Team" );
+			} );
 
-				it( "falls back through parent contexts for simple names", function(){
-					var result = variables.resolver.lookup(
-						"title",
-						[
-							{ title: "Team" },
-							{ name: "Ada" }
-						]
-					);
+			it( "searches parents only for the first segment of a dotted name", () => {
+				expect( mustacheRender( "{{##items}}[{{user.profile.name}}]{{/items}}", {
+					user: { profile: { name: "Ada" } }, items: [ { other: "value" }, { user: "wrong" }, { user: null } ]
+				} ) ).toBeWithCase( "[Ada][][]" );
+			} );
 
-					expect( result.found ).toBeTrue();
-					expect( result.value ).toBe( "Team" );
-				} );
+			it( "uses one-based array indexes and treats broken chains as missing", () => {
+				expect( mustacheRender( "{{users.2.name}}|{{a.b.c}}", {
+					users: [ { name: "Ada" }, { name: "Grace" } ], a: {}
+				} ) ).toBeWithCase( "Grace|" );
+			} );
 
-				it( "resolves dotted names from the nearest context with the first part", function(){
-					var result = variables.resolver.lookup(
-						"user.profile.name",
-						[
-							{ user: { profile: { name: "Ada" } } },
-							{ other: "value" }
-						]
-					);
+			it( "uses only in-range positive array positions in JSON data", () => {
+				var data = jsonDeserialize( '{"rows":[{"ok":false,"n":0,"text":"0"},null]}' );
+				expect( mustacheRender(
+					"{{rows.1.ok}}|{{rows.1.n}}|{{rows.1.text}}|{{rows.0}}|{{rows.-1}}|{{rows.2.ok}}|{{rows.3}}|{{rows.1e0.ok}}|{{rows.99999999999999}}",
+					data
+				) ).toBeWithCase( "false|0|0||||||" );
+			} );
 
-					expect( result.found ).toBeTrue();
-					expect( result.value ).toBe( "Ada" );
-				} );
+			it( "resolves public fields and explicit accessors", () => {
+				expect( mustacheRender( "{{person.role}}|{{user.name}}|{{user.active}}|{{user.missing}}", {
+					person: new DynamicLookupFixture( "Ada", "Architect" ),
+					user: new AccessorLookupFixture( "Grace" )
+				} ) ).toBeWithCase( "Architect|Grace|true|" );
+			} );
 
-				it( "resolves numeric array indexes in dotted paths", function(){
-					var result = variables.resolver.lookup(
-						"users.2.name",
-						[
-							{
-								users: [
-									{ name: "Ada" },
-									{ name: "Grace" }
-								]
-							}
-						]
-					);
+			it( "excludes Java bean lookup", () => {
+				expect( mustacheRender( "[{{clock.time}}]", { clock: new java.util.Date( 0 ) } ) ).toBeWithCase( "[]" );
+			} );
 
-					expect( result.found ).toBeTrue();
-					expect( result.value ).toBe( "Grace" );
-				} );
-
-				it( "returns missing for broken dotted chains", function(){
-					var result = variables.resolver.lookup(
-						"a.b.c",
-						[ { a: {} } ]
-					);
-
-					expect( result.found ).toBeFalse();
-					expect( result.value ).toBe( "" );
-				} );
-
-				it( "does not fall back when a dotted chain breaks after the first part resolves", function(){
-					var result = variables.resolver.lookup(
-						"user.profile.name",
-						[
-							{ user: { profile: { name: "Ada" } } },
-							{ user: "wrong" }
-						]
-					);
-
-					expect( result.found ).toBeFalse();
-					expect( result.value ).toBe( "" );
-				} );
-
-				it( "resolves native object public fields", function(){
-					var publicFixture = new DynamicLookupFixtureClass()
-						.init( "Ada", "Architect" );
-
-					var publicResult = variables.resolver.lookup( "person.role", [ { person: publicFixture } ] );
-
-					expect( publicResult.found ).toBeTrue();
-					expect( publicResult.value ).toBe( "Architect" );
-				} );
-
-				it( "resolves explicit native object accessors", function(){
-					var accessorFixture = new AccessorLookupFixtureClass()
-						.init( "Grace" );
-
-					var getterResult = variables.resolver.lookup( "person.name", [ { person: accessorFixture } ] );
-					var booleanResult = variables.resolver.lookup( "person.active", [ { person: accessorFixture } ] );
-
-					expect( getterResult.found ).toBeTrue();
-					expect( getterResult.value ).toBe( "Grace" );
-					expect( booleanResult.found ).toBeTrue();
-					expect( booleanResult.value ).toBeTrue();
-				} );
-
-				it( "returns missing for absent native object accessors", function(){
-					var fixture = new AccessorLookupFixtureClass()
-						.init( "Grace" );
-					var result = variables.resolver.lookup( "person.missing", [ { person: fixture } ] );
-
-					expect( result.found ).toBeFalse();
-					expect( result.value ).toBe( "" );
-				} );
-
-				it( "resolves Java getters without scanning every reflected method", function(){
-					var epoch = new java.util.Date( 0 );
-					var result = variables.resolver.lookup( "clock.time", [ { clock: epoch } ] );
-
-					expect( result.found ).toBeTrue();
-					expect( result.value ).toBe( 0 );
-				} );
-
-				it( "rethrows errors from resolved function values when rendered as lambdas", function(){
-					var mustache = new MustacheRenderer();
-
-					expect( function(){
-						mustache.render(
-							"{{action.getCoolThing}}",
-							{
-								action: {
-									getCoolThing: function(){
-										throw( type = "Mustache.MockError", message = "Mock Error!" );
-									}
-								}
-							}
-						);
-					} ).toThrow( type = "Mustache.MockError", message = "Mock Error!" );
-				} );
+			it( "preserves application errors from a supplied function", () => {
+				expect( () => mustacheRender( "{{action.getCoolThing}}", {
+					action: { getCoolThing: () => { throw( type = "Mustache.MockError", message = "Mock Error!" ); } }
+				} ) ).toThrow( type = "Mustache.MockError", message = "Mock Error!" );
 			} );
 		} );
 	}
