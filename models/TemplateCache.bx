@@ -5,7 +5,7 @@ class {
 	variables.misses = 0;
 	variables.evictions = 0;
 
-	function init( required boolean enabled, required numeric maxEntries ) {
+	TemplateCache function init( required boolean enabled, required numeric maxEntries ) {
 		final variables.enabled = arguments.enabled;
 		final variables.maxEntries = arguments.maxEntries;
 		// Access order gives exact, case-sensitive keys and LRU promotion on every get.

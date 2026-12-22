@@ -7,7 +7,11 @@ class {
 	variables.compiler = new Compiler();
 	variables.resolver = new ContextResolver();
 
-	function init( required any cacheEnabled, required any cacheMaxEntries, required any maxExpansionDepth ) {
+	Renderer function init(
+		required any cacheEnabled,
+		required any cacheMaxEntries,
+		required any maxExpansionDepth
+	) {
 		if ( !( arguments.cacheEnabled instanceof "java.lang.Boolean" ) ) {
 			throw( type = "Mustache.ConfigurationException", message = "cacheEnabled must be a boolean." );
 		}
@@ -42,7 +46,11 @@ class {
 		return variables.cache.stats();
 	}
 
-	string function render( required string template, any data = {}, struct partials = {} ) {
+	string function render(
+		required string template,
+		any data = {},
+		struct partials = {}
+	) {
 		return execute( compileRoot( arguments.template ), arguments.data, arguments.partials );
 	}
 
@@ -52,7 +60,10 @@ class {
 	}
 
 	private struct function compileRoot(
-		required string source, string openDelimiter = "{{", string closeDelimiter = "}}", numeric indentLength = 0
+		required string source,
+		string openDelimiter = "{{",
+		string closeDelimiter = "}}",
+		numeric indentLength = 0
 	) {
 		// Pass the validated source settings through compilation. Indentation only affects diagnostics.
 		var input = arguments;
@@ -245,7 +256,11 @@ class {
 		return compileRoot( body, block.openDelimiter, block.closeDelimiter ).children;
 	}
 
-	private struct function compilePartial( required string name, required any source, required string indent ) {
+	private struct function compilePartial(
+		required string name,
+		required any source,
+		required string indent
+	) {
 		try {
 			source = source castAs "string";
 		} catch ( any e ) {
@@ -274,7 +289,11 @@ class {
 		state.depth++;
 	}
 
-	private function renderLambda( required struct node, required function callback, required struct state ) {
+	private function renderLambda(
+		required struct node,
+		required function callback,
+		required struct state
+	) {
 		var output = state.output;
 		var valueEnd = state.valueEnd;
 		var buffered = node.kind == "variable" || node.keyExists( "selector" );

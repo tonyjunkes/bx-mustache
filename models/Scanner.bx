@@ -72,8 +72,12 @@ class {
 	}
 
 	private struct function readTag(
-		required string source, required numeric start, required string openDelimiter,
-		required string closeDelimiter, required numeric line, required numeric column
+		required string source,
+		required numeric start,
+		required string openDelimiter,
+		required string closeDelimiter,
+		required numeric line,
+		required numeric column
 	) {
 		var contentStart = start + len( openDelimiter );
 		var marker = reFind( "\S", source, contentStart );

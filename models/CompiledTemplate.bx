@@ -3,7 +3,7 @@
  * It passes its variables scope rather than itself, which keeps execute() out of the public API.
  */
 class {
-	function init( required struct rendererScope, required struct root ) {
+	CompiledTemplate function init( required struct rendererScope, required struct root ) {
 		final variables.rendererScope = arguments.rendererScope;
 		final variables.root = arguments.root;
 		return this;

@@ -51,7 +51,10 @@ class {
 	}
 
 	private void function prepareInheritance(
-		required struct opening, required array nodes, required numeric index, required string source
+		required struct opening,
+		required array nodes,
+		required numeric index,
+		required string source
 	) {
 		var closing = nodes[ index ];
 		if ( opening.kind == "parent" ) {
