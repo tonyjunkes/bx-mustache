@@ -37,7 +37,8 @@ class {
 	}
 
 	private function checkExample( required numeric index, required string code, required string expected ) {
-		var path = expandPath( "/example-#createUUID()#.bxs" );
+		// Include relative to Readme.bx so Unix paths aren't resolved as BoxLang mappings.
+		var path = "example-#createUUID()#.bxs";
 		fileWrite( path, code );
 		try {
 			bx:savecontent variable="local.actual" {
