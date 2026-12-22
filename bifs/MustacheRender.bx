@@ -2,6 +2,12 @@
 class {
 	property name="moduleRecord";
 
+	/**
+	 * Render a template with the module's shared renderer.
+	 * @template Mustache source text.
+	 * @data Root context for this render.
+	 * @partials Partial and parent names mapped to source strings or zero-argument providers.
+	 */
 	function invoke( required string template, any data = {}, struct partials = {} ) {
 		return variables.moduleRecord.moduleConfig.getBxClass().getRenderer().render(
 			template = arguments.template,

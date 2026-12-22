@@ -2,6 +2,12 @@ import bxModules.bxMustache.models.Renderer;
 
 @BoxBIF( "mustache" )
 class {
+	/**
+	 * Create an independent renderer with its own settings and cache.
+	 * @cacheEnabled Whether to cache compiled templates automatically.
+	 * @cacheMaxEntries Maximum number of compiled templates to keep.
+	 * @maxExpansionDepth Maximum number of active partial, parent and lambda expansions combined.
+	 */
 	function invoke( any cacheEnabled = true, any cacheMaxEntries = 200, any maxExpansionDepth = 64 ) {
 		return new Renderer(
 			cacheEnabled = arguments.cacheEnabled,

@@ -4,6 +4,10 @@ class {
 		"$": "block", "<": "parent", ">": "partial", "!": "comment"
 	};
 
+	/**
+	 * Split the source into text and tags while preserving offsets through standalone line removal.
+	 * @input Source text, initial delimiters and indentation width for diagnostics.
+	 */
 	array function scan( required struct input ) {
 		var source = input.source;
 		var openDelimiter = input.openDelimiter;
@@ -71,6 +75,15 @@ class {
 		return nodes;
 	}
 
+	/**
+	 * Read one tag and record its source span and diagnostic position.
+	 * @source Complete template being scanned.
+	 * @start One-based offset of the opening delimiter.
+	 * @openDelimiter Opening delimiter active at this position.
+	 * @closeDelimiter Closing delimiter active at this position.
+	 * @line One-based line where the tag starts.
+	 * @column One-based column excluding indentation added by the caller.
+	 */
 	private struct function readTag(
 		required string source,
 		required numeric start,

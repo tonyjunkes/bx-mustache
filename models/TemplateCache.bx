@@ -14,6 +14,11 @@ class {
 		return this;
 	}
 
+	/**
+	 * Reuse a compiled root or coordinate compilation for callers requesting the same key.
+	 * @input Compilation settings keyed by exact source and both starting delimiters.
+	 * @compile Zero-argument callback that builds the root on a miss or when caching is disabled.
+	 */
 	struct function getOrCompile( required struct input, required function compile ) {
 		if ( !variables.enabled ) {
 			return arguments.compile();
@@ -38,6 +43,11 @@ class {
 		}
 	}
 
+	/**
+	 * Promote a cache hit and update the counters under the cache lock.
+	 * @key Exact source and delimiter combination.
+	 * @countMiss Count a miss only on the second lookup, after acquiring the compilation lock.
+	 */
 	private any function lookup( required any key, boolean countMiss = false ) {
 		bx:lock name=variables.lockName type="exclusive" timeout=30 {
 			var root = variables.entries.get( key );

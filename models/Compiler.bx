@@ -3,6 +3,10 @@ import bxModules.bxMustache.models.Scanner;
 class {
 	variables.scanner = new Scanner();
 
+	/**
+	 * Match opening and closing tags and build a tree that retains source spans for rendering.
+	 * @input Source text, initial delimiters and indentation width for diagnostics.
+	 */
 	struct function compile( required struct input ) {
 		var root = { source: input.source, children: [] };
 		var stack = [ root ];
@@ -50,6 +54,13 @@ class {
 		return root;
 	}
 
+	/**
+	 * Collect a parent's block overrides or record a block's source span and indentation.
+	 * @opening Parent or block node to update.
+	 * @nodes Flat sequence of scanned nodes, including adjacent text.
+	 * @index One-based index of the matching closing tag in nodes.
+	 * @source Template text addressed by the tag offsets.
+	 */
 	private void function prepareInheritance(
 		required struct opening,
 		required array nodes,
@@ -105,6 +116,10 @@ class {
 		}
 	}
 
+	/**
+	 * Find the longest prefix of spaces and tabs shared by all nonblank lines.
+	 * @body Block body before applying the layout's indentation.
+	 */
 	private string function commonIndent( required string body ) {
 		var indent;
 		// Include one content character so that unindented lines count too.
@@ -123,6 +138,11 @@ class {
 		return indent ?: "";
 	}
 
+	/**
+	 * Validate a tag name and separate a dynamic selector from its matching tag name.
+	 * @node Scanned tag to validate and update in place.
+	 * @closesDynamicParent Whether the closing tag must match a dynamic parent.
+	 */
 	private void function prepareName( required struct node, required boolean closesDynamicParent ) {
 		var name = node.name;
 		if ( !len( name ) ) {

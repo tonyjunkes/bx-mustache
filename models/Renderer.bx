@@ -7,6 +7,12 @@ class {
 	variables.compiler = new Compiler();
 	variables.resolver = new ContextResolver();
 
+	/**
+	 * Validate the settings and create a cache for this renderer.
+	 * @cacheEnabled Whether to cache compiled templates automatically.
+	 * @cacheMaxEntries Maximum number of compiled templates to keep.
+	 * @maxExpansionDepth Maximum number of active partial, parent and lambda expansions combined.
+	 */
 	Renderer function init(
 		required any cacheEnabled,
 		required any cacheMaxEntries,
@@ -21,6 +27,11 @@ class {
 		return this;
 	}
 
+	/**
+	 * Require a positive 32-bit integer without rounding fractional values.
+	 * @name Setting name to include in configuration errors.
+	 * @value Uncoerced setting supplied by the caller.
+	 */
 	private numeric function validateLimit( required string name, required any value ) {
 		if ( value instanceof "java.lang.Number" ) {
 			try {
@@ -46,6 +57,12 @@ class {
 		return variables.cache.stats();
 	}
 
+	/**
+	 * Render source using this renderer's cache and expansion limit.
+	 * @template Mustache source text.
+	 * @data Root context for this render.
+	 * @partials Partial and parent names mapped to source strings or zero-argument providers.
+	 */
 	string function render(
 		required string template,
 		any data = {},
@@ -54,11 +71,22 @@ class {
 		return execute( compileRoot( arguments.template ), arguments.data, arguments.partials );
 	}
 
+	/**
+	 * Bind a compiled root to this renderer for reuse across calls and threads.
+	 * @template Mustache source text.
+	 */
 	function compile( required string template ) {
 		// Bind the renderer's private scope directly. A closure here also retains the caller.
 		return new CompiledTemplate( variables, compileRoot( arguments.template ) );
 	}
 
+	/**
+	 * Look up or compile a root using the delimiters in effect at the start of the source.
+	 * @source Template text after any indentation adjustments.
+	 * @openDelimiter Initial opening delimiter.
+	 * @closeDelimiter Initial closing delimiter.
+	 * @indentLength Number of characters added to each line to exclude from diagnostic columns.
+	 */
 	private struct function compileRoot(
 		required string source,
 		string openDelimiter = "{{",
@@ -70,6 +98,12 @@ class {
 		return variables.cache.getOrCompile( input, () => variables.compiler.compile( input ) );
 	}
 
+	/**
+	 * Create isolated render state and return the completed output.
+	 * @root Compiled root shared across renders.
+	 * @data Root context for this render.
+	 * @partials Partial and parent names mapped to source strings or zero-argument providers.
+	 */
 	private string function execute( required struct root, any data, struct partials ) {
 		var state = {
 			output: stringBuilderNew(), contexts: [ arguments.data ],
@@ -82,6 +116,11 @@ class {
 		return state.output.toString();
 	}
 
+	/**
+	 * Walk sections and blocks iteratively, appending output in template order.
+	 * @nodes Compiled children to render in the current context.
+	 * @state Per-render context stack, output buffer, partials, overrides and expansion depth.
+	 */
 	private void function renderNodes( required array nodes, required struct state ) {
 		// One frame per active section or block, regardless of item count. Keeping both off the
 		// call stack lets the expansion limit apply before the runtime overflows.
@@ -166,6 +205,11 @@ class {
 		}
 	}
 
+	/**
+	 * Resolve and render a partial or parent, restoring the caller's overrides afterward.
+	 * @node Inclusion tag with a literal name or dynamic selector and any block overrides.
+	 * @state Current render state shared with the included template.
+	 */
 	private void function renderPartial( required struct node, required struct state ) {
 		var name = node.name;
 		if ( node.keyExists( "selector" ) ) {
@@ -205,6 +249,11 @@ class {
 		}
 	}
 
+	/**
+	 * Choose the default content or switch to the override's defining scope.
+	 * @frame Block frame that records where an override starts in the output.
+	 * @state Render state containing the active block overrides.
+	 */
 	private array function enterBlock( required struct frame, required struct state ) {
 		var node = frame.block;
 		if ( !state.overrides.keyExists( node.blockKey ) ) {
@@ -221,6 +270,11 @@ class {
 		return blockChildren( override.block, node.indent );
 	}
 
+	/**
+	 * Restore the enclosing overrides and preserve the layout's line ending when needed.
+	 * @frame Block frame with the previous overrides and optional output start position.
+	 * @state Render state tracking the output and the end of the last interpolated value.
+	 */
 	private void function leaveBlock( required struct frame, required struct state ) {
 		var node = frame.block;
 		state.overrides = frame.overrides;
@@ -239,14 +293,18 @@ class {
 		}
 	}
 
-	// Apply indentation to source so that nested tags see their new positions
-	// and newlines in interpolated values remain untouched. The (?d) flag limits
-	// line starts to those after LF, matching the scanner.
+	/**
+	 * Reuse the override's children or recompile its source at the layout's indentation.
+	 * Adjusting the source leaves newlines inside interpolated values untouched.
+	 * @block Override with its original source span, indentation and delimiters.
+	 * @indent Whitespace prefix at the destination block.
+	 */
 	private array function blockChildren( required struct block, required string indent ) {
 		if ( compare( block.definitionIndent, indent ) == 0 ) {
 			return block.children;
 		}
 		var body = mid( block.source, block.bodyStart, block.bodyLength );
+		// The (?d) flag limits line starts to those after LF, matching the scanner.
 		if ( len( block.definitionIndent ) ) {
 			body = reReplace( body, "(?dm)^" & block.definitionIndent, "", "all" );
 		}
@@ -256,6 +314,12 @@ class {
 		return compileRoot( body, block.openDelimiter, block.closeDelimiter ).children;
 	}
 
+	/**
+	 * Apply standalone indentation before compilation and identify the partial in errors.
+	 * @name Resolved partial or parent name.
+	 * @source Template value supplied directly or returned by a provider.
+	 * @indent Spaces and tabs preceding the standalone inclusion tag.
+	 */
 	private struct function compilePartial(
 		required string name,
 		required any source,
@@ -289,6 +353,12 @@ class {
 		state.depth++;
 	}
 
+	/**
+	 * Render a lambda result in the current context, returning the rendered key for selectors.
+	 * @node Tag that determines the callback arguments, delimiters and escaping rules.
+	 * @callback Function receiving the raw body for sections and no arguments otherwise.
+	 * @state Render state whose output is temporarily buffered for escaped values and selectors.
+	 */
 	private function renderLambda(
 		required struct node,
 		required function callback,
@@ -334,6 +404,10 @@ class {
 		}
 	}
 
+	/**
+	 * Produce zero, one or many iteration contexts using Mustache truthiness.
+	 * @value Resolved section value, which may be null.
+	 */
 	private array function sectionItems( any value ) {
 		// Strict comparisons keep nonempty strings such as "no" and "0" truthy.
 		if ( isNull( arguments.value ) || value === false || value === 0 || value === "" ) {
@@ -346,6 +420,10 @@ class {
 		return isArray( value ) ? value : [ value ];
 	}
 
+	/**
+	 * Convert supported values to unescaped text, leaving null and unsupported objects blank.
+	 * @value Resolved data value or lambda result.
+	 */
 	private string function scalarText( any value ) {
 		if ( isNull( arguments.value ) ) {
 			return "";

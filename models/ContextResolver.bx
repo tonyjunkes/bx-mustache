@@ -1,4 +1,9 @@
 class {
+	/**
+	 * Resolve a name, searching outer contexts only for the first path segment.
+	 * @name A dotted path, a single key or a dot for the current context.
+	 * @contexts Context stack ordered from the root to the current value.
+	 */
 	any function lookup( required string name, required array contexts ) {
 		var index = contexts.len();
 		var value = contexts[ index ];
@@ -36,6 +41,11 @@ class {
 		return value;
 	}
 
+	/**
+	 * Wrap a field or getter result so a present null remains distinct from a missing member.
+	 * @data BoxLang instance to inspect.
+	 * @key Field name to try before the corresponding get or is accessor.
+	 */
 	private any function objectMember( required any data, required string key ) {
 		if ( structKeyExists( data, key ) ) {
 			var field = data[ key ];

@@ -9,6 +9,11 @@ class {
 		return this;
 	}
 
+	/**
+	 * Render the compiled template with a fresh context stack and output buffer.
+	 * @data Root context for this render.
+	 * @partials Partial and parent names mapped to source strings or zero-argument providers.
+	 */
 	string function render( any data = {}, struct partials = {} ) {
 		return variables.rendererScope.execute( variables.root, arguments.data, arguments.partials );
 	}
