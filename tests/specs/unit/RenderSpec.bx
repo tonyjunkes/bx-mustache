@@ -67,9 +67,10 @@ class extends="testbox.system.BaseSpec" {
 				var epoch = createObject( "java", "java.time.Instant" ).ofEpochSecond( 0 );
 				var tokyo = createObject( "java", "java.time.ZoneId" ).of( "Asia/Tokyo" );
 				var id = "b0f4bce3-a320-4388-8ec0-9b558d57f365";
-				// getTimezone() returns names such as "ET" that setTimezone() rejects.
-				var timezone = createObject( "java", "java.time.ZoneId" ).systemDefault().getId();
-				var locale = getLocale();
+				// Display names such as "English ()" and "ET" cannot reliably be parsed back.
+				var requestContext = getBoxContext().getRequestContextOrFail();
+				var timezone = requestContext.getTimezone();
+				var locale = requestContext.getLocale();
 				setTimezone( "America/New_York" );
 				try {
 					for ( var name in [ "en_US", "ar_EG" ] ) {
@@ -94,8 +95,8 @@ class extends="testbox.system.BaseSpec" {
 						}
 					}
 				} finally {
-					setTimezone( timezone );
-					setLocale( locale );
+					requestContext.setTimezone( local.timezone );
+					requestContext.setLocale( local.locale );
 				}
 			} );
 
