@@ -2,7 +2,7 @@
 
 ## Set up a checkout
 
-Use standalone CommandBox and BoxLang 1.20.1 or newer. From the repository root, install the pinned TestBox 7.3.0 development dependency and run the suite.
+Use BoxLang 1.20.1 or newer and CommandBox. CI uses the BoxLang-native CommandBox module (`bx-cli`). From the repository root, install the pinned TestBox 7.3.0 development dependency and run the suite.
 
 ```sh
 box install
@@ -29,16 +29,16 @@ Coverage needs BoxLang's code profiler when each class compiles, so [tests/cover
 
 ## Make a change
 
-Read the [2.0 design](docs/2.0-design.md), [plan](docs/2.0-plan.md), [glossary](GLOSSARY.md) and [decisions](docs/adr/). Keep production code in native BoxLang and use module-qualified imports.
+Check the [public API](README.md#public-api), [glossary](GLOSSARY.md) and [architecture decisions](docs/adr/). Keep production code in native BoxLang and use module-qualified imports.
 
 1. Reproduce the behavior through a public entry point. Put focused regressions in [unit](tests/specs/unit/), cross-component scenarios in [integration](tests/specs/integration/) and built-in function checks in [BifSpec.bx](tests/specs/BifSpec.bx).
 2. Assert exact output, including case, whitespace and line endings. Cover the affected conformance bundle for parsing or rendering changes. Exercise cache and concurrency changes with integration tests.
-3. Update the [user guide](README.md) and [installed consumer](tests/consumer/) when behavior, registration or settings change. Pair each runnable `boxlang` fence with a `text` fence containing the exact output. The file example takes its input from the preceding `mustache` fence.
+3. Update the [user guide](README.md), [layout guide](docs/layouts.md), [coding assistant skill](SKILL.md) and [installed consumer](tests/consumer/) when behavior, registration or settings change. Pair each runnable `boxlang` fence with a `text` fence containing the exact output. The file example takes its input from the preceding `mustache` fence.
 4. Run `box run-script test` before submitting. The runner fails on errors, failures, an empty suite or incomplete conformance coverage in a full or conformance run.
 
 ## Check the installed module
 
-Use a fresh directory and set a temporary `BOXLANG_HOME` **before** installing the production package. Run the [same Bash script as CI](tests/consumer/check.sh) from the repository root with the BoxLang CLI on your path.
+Run the [same Bash script as CI](tests/consumer/check.sh) from the repository root with `box` and `boxlang` on your path. The script gives `box install` an explicit destination in a fresh directory so the original BoxLang home can still load `bx-cli`. It then switches `BOXLANG_HOME` for the consumer checks.
 
 ```bash
 bash tests/consumer/check.sh
@@ -58,9 +58,28 @@ box boxlang cli --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/Ru
 
 ## Measure performance
 
-Follow the [2.0 performance comparison](docs/2.0-performance.md) to run the same [benchmark](tests/benchmarks/MustacheBenchmark.bxs) against isolated copies of both engines on the same machine, JVM and BoxLang version. The [1.0 baseline](docs/1.0-baseline.md) covers additional operations specific to the old engine.
+Run the [benchmark](tests/benchmarks/MustacheBenchmark.bxs) against an isolated copy of tag `1.0.0` and your checkout. The script checks exact output before measuring each engine. From the repository root on Windows, set `BOXLANG_JAR_PATH` to your BoxLang JAR and run this in PowerShell 7.
 
-Verify equivalent output before comparing timings. Record the environment, workloads, warm-up and sample counts. Report cold compilation, cached rendering and direct compiled rendering separately where available. Keep timing thresholds out of CI.
+```powershell
+$java = (Get-Command java).Source
+$jar = $env:BOXLANG_JAR_PATH
+$root = Join-Path $env:TEMP ("bx-mustache-" + [guid]::NewGuid())
+New-Item -ItemType Directory "$root/legacy/bx-mustache", "$root/current"
+git archive --format=tar -o "$root/tag.tar" 1.0.0
+tar -xf "$root/tag.tar" -C "$root/legacy/bx-mustache"
+New-Item -ItemType Junction -Path "$root/current/bx-mustache" -Target $PWD.Path
+foreach ($version in 'legacy', 'current') {
+    $config = @{ modulesDirectory = @("$root/$version") }
+    $config | ConvertTo-Json -Depth 10 | Set-Content "$root/$version.json"
+    & $java -Xms512m -Xmx2048m -jar $jar --bx-home "$root/$version-home" `
+        --bx-config "$root/$version.json" tests/benchmarks/MustacheBenchmark.bxs
+    if ($LASTEXITCODE -ne 0) { throw "Probe failed for $version" }
+}
+```
+
+Check the printed module paths before comparing results. Report the JVM, BoxLang version and hardware. Compare cold compilation, cached rendering and direct compiled rendering separately. Allocations per render measure temporary work as well as retained objects.
+
+To check whether compiled templates retain caller data or partials, run `boxlang --bx-home tests/.boxlang --bx-config tests/boxlang.json tests/benchmarks/CompiledRetention.bxs`. Garbage collection and timings vary between runs. Keep both probes out of CI.
 
 ## Prepare a release
 

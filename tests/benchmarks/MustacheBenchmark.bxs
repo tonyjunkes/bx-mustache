@@ -1,5 +1,5 @@
 /**
- * Manual probe for both engines. See docs/2.0-performance.md for isolation and JVM options.
+ * Manual probe for both engines. See CONTRIBUTING.md for isolation and JVM options.
  * Every operation must produce its exact expected text before any timings are collected.
  */
 import java:java.lang.System as JavaSystem;

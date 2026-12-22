@@ -2,18 +2,19 @@
 
 Render [Mustache v1.4.3](https://github.com/mustache/spec/tree/v1.4.3) templates in native BoxLang, including dynamic names, inheritance and lambdas.
 
-**bx-mustache 2.0.0** requires BoxLang 1.20.1 or newer. Upgrading from the [1.0 API](https://github.com/tonyjunkes/bx-mustache/tree/1.0.0)? See the [migration guide](#migrate-from-10).
+Requires **BoxLang 1.20.1 or newer**. Upgrading from 1.0? See the [migration guide](#migrate-from-10).
 
 ## Install and render
 
-To try 2.0.0 from source, open a separate application directory and install the checkout with standalone CommandBox. Set a temporary `BOXLANG_HOME` before installing and use the same home when running BoxLang.
+Install [bx-mustache from ForgeBox](https://forgebox.io/view/bx-mustache) with the BoxLang module installer.
 
 ```sh
-export BOXLANG_HOME="$(mktemp -d)"
-box install /absolute/path/to/bx-mustache --production --save=false
+install-bx-module bx-mustache
 ```
 
-Once 2.0.0 is available on ForgeBox, you can install it with `box install bx-mustache@2.0.0` in your application's BoxLang home. BoxLang loads the module as `bxMustache` at startup. Save this example as `hello.bxs` and run `boxlang hello.bxs`.
+If you use CommandBox, run `box install bx-mustache` instead. BoxLang loads the module as `bxMustache` at startup. Restart your runtime if it’s already running.
+
+Save this example as `hello.bxs` and run `boxlang hello.bxs`.
 
 ```boxlang
 writeOutput( mustacheRender( template = "Hello, {{name}}!", data = { name: "Ada" } ) );
@@ -23,7 +24,12 @@ writeOutput( mustacheRender( template = "Hello, {{name}}!", data = { name: "Ada"
 Hello, Ada!
 ```
 
-Each example below runs as a separate script. Jump to the [API](#public-api), [settings](#settings-and-caching), [errors](#errors-and-recursion) or [migration guide](#migrate-from-10).
+Each example runs as a separate script.
+
+- [Choose a rendering function](#public-api) or [configure the cache](#settings-and-caching).
+- [Render lists](#list-guests-or-show-a-fallback), [look up data](#look-up-data) and [escape HTML](#escape-html).
+- [Build a page from template files](https://github.com/tonyjunkes/bx-mustache/blob/main/docs/layouts.md) using a layout and reusable partials.
+- [Generate template source with lambdas](#generate-template-source-with-lambdas) or [diagnose rendering errors](#errors-and-recursion).
 
 ## Compile once and reuse
 
@@ -310,6 +316,14 @@ The package name `bx-mustache` and module name `bxMustache` stay the same. Revie
 | Dates printed as `{ts '2026-12-21 09:05:00'}` | Dates print as ISO 8601, such as `2026-12-21T09:05:00-05:00`. Format display dates with `dateTimeFormat()`. |
 | Context argument to an interpolation lambda or render callback in a section lambda | Capture application data in a closure. Take no arguments for interpolation or just the raw body for a section. Return template source. |
 
-See the [contributor guide](https://github.com/tonyjunkes/bx-mustache/blob/main/CONTRIBUTING.md) for development, testing and release instructions.
+## Coding assistant skill
+
+Copy [SKILL.md](https://github.com/tonyjunkes/bx-mustache/blob/main/SKILL.md) from the installed module into your project's skills directory under `bx-mustache/SKILL.md`. For example, Codex uses `.agents/skills/bx-mustache/SKILL.md`. The skill helps your assistant write BoxLang templates, choose a rendering function and troubleshoot unexpected output.
+
+## Contributing
+
+[Report an issue](https://github.com/tonyjunkes/bx-mustache/issues) with the template, sample data, expected output and actual result. See the [contributor guide](https://github.com/tonyjunkes/bx-mustache/blob/main/CONTRIBUTING.md) for development, testing and release instructions.
+
+## Acknowledgments
 
 Thanks to the [Mustache community](https://mustache.github.io/) for the specification, examples and implementations that inspired this module.

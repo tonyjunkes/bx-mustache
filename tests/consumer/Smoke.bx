@@ -3,7 +3,7 @@ class {
 		var info = getModuleInfo( "bxMustache" );
 		check( info.physicalPath, expandPath( "/.boxlang/modules/bx-mustache" ) );
 		var contents = directoryList( info.physicalPath, false, "name" );
-		check( contents.sort( "textnocase" ).toList(), "bifs,box.json,LICENSE,models,ModuleConfig.bx,README.md" );
+		check( contents.sort( "textnocase" ).toList(), "bifs,box.json,LICENSE,models,ModuleConfig.bx,README.md,SKILL.md" );
 		var metadata = jsonDeserialize( fileRead( info.physicalPath & "/box.json" ) );
 		check( metadata.type, "boxlang-modules" );
 		check( metadata.boxlang.moduleName, "bxMustache" );

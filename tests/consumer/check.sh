@@ -2,10 +2,11 @@
 set -euo pipefail
 checkout="$PWD"
 consumer="$(mktemp -d)"
-export BOXLANG_HOME="$consumer/.boxlang"
 cp tests/consumer/*.bx tests/consumer/*.json "$consumer/"
 cd "$consumer"
-box install "$checkout" --production --save=false
+# bx-cli runs in the original BoxLang home. Only the consumer uses the fresh home.
+box install id="$checkout" directory="$consumer/.boxlang/modules" --production --save=false
+export BOXLANG_HOME="$consumer/.boxlang"
 boxlang --bx-config boxlang.json Smoke.bx
 boxlang --bx-config boxlang.json Readme.bx
 boxlang --bx-config boxlang.json Settings.bx
