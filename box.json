@@ -10,7 +10,7 @@
     },
     "bugs":"https://github.com/tonyjunkes/bx-mustache/issues",
     "slug":"bx-mustache",
-    "shortDescription":"Native Mustache v1.4.3 template rendering for BoxLang",
+    "shortDescription":"A Mustache-inspired template engine for BoxLang.",
     "type":"boxlang-modules",
     "keywords":[
         "boxlang",

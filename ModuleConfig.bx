@@ -11,7 +11,7 @@ class {
 	this.version = "2.0.0";
 	this.mapping = "bxMustache";
 	this.author = "Tony Junkes";
-	this.description = "Native Mustache v1.4.3 template rendering for BoxLang";
+	this.description = "A Mustache-inspired template engine for BoxLang.";
 	this.webURL = "https://github.com/tonyjunkes/bx-mustache";
 	this.enabled = true;
 	this.dependencies = [];
